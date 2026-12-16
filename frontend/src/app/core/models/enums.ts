@@ -1,0 +1,13 @@
+export type Role = 'ADMIN' | 'STAFF' | 'CUSTOMER';
+export type AccountStatus = 'ACTIVE' | 'BANNED';
+export type CategoryStatus = 'VISIBLE' | 'HIDDEN';
+export type ProductStatus = 'ACTIVE' | 'INACTIVE';
+export type VariantStatus = 'ACTIVE' | 'INACTIVE';
+export type Gender = 'MALE' | 'FEMALE' | 'UNISEX';
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'SHIPPING' | 'COMPLETED' | 'CANCELLED';
+export type PaymentMethod = 'COD' | 'BANK_TRANSFER' | 'E_WALLET';
+export type PaymentStatus = 'UNPAID' | 'PAID' | 'FAILED';
+export type DiscountType = 'PERCENT' | 'FIXED_AMOUNT' | 'FREESHIP';
+export type CouponStatus = 'ACTIVE' | 'PAUSED' | 'UPCOMING' | 'EXPIRED' | 'DISABLED' | 'INACTIVE';
+export type CustomerTargetType = 'ALL' | 'NEW_CUSTOMER' | 'VIP';
+export type StockMovementType = 'IMPORT' | 'SALE' | 'CANCELLED_ORDER' | 'ADJUSTMENT';

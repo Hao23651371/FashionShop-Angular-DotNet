@@ -1,0 +1,278 @@
+/* =======================================================
+   FASHION SHOP - GLOBAL THEME DESIGN TOKENS (ATELIER)
+   Chuyển đổi trực tiếp từ theme.css bản Java gốc
+   ======================================================= */
+:root {
+  --brand-primary: #121212;
+  --brand-primary-hover: #2d2d2d;
+  --brand-accent: #6366f1;
+  --brand-red: #ef4444;
+
+  --bg-page: #f8fafc;
+  --bg-surface: #ffffff;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+
+  --border-color: #e2e8f0;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+  --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-card: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+
+  --header-bg: #ffffff;
+  --header-border: #ece5d8;
+  --header-search-bg: #ffffff;
+  --header-badge-bg: #3a0a0a;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.customer-site {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+}
+
+.customer-main-wrapper {
+  flex: 1;
+}
+
+h1,
+h2,
+h3,
+.brand-font {
+  font-family: 'Playfair Display', serif;
+}
+
+.custom-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+  &:hover {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.btn-dark-custom {
+  background-color: var(--brand-primary);
+  color: #ffffff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  padding: 0.6rem 1.25rem;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background-color: var(--brand-primary-hover);
+    color: #ffffff;
+    transform: translateY(-1px);
+  }
+}
+
+/* Header khách hàng */
+.site-header {
+  background-color: var(--header-bg);
+  border-bottom: 1px solid var(--header-border);
+  z-index: 1030;
+}
+
+.site-navbar {
+  padding: 0.75rem 0;
+}
+
+.site-brand-logo {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.site-brand-name {
+  font-family: 'Playfair Display', serif;
+  font-weight: 600;
+  font-size: 1.6rem;
+  letter-spacing: 0.02em;
+  color: #111111;
+}
+
+.site-nav-links .nav-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #222222;
+  padding: 0.5rem 1rem;
+
+  &:hover,
+  &.active {
+    color: #7a1f1f;
+  }
+}
+
+.sale-hot-badge {
+  background: var(--header-badge-bg);
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.site-search-wrap {
+  min-width: 280px;
+}
+
+.site-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 220px;
+  padding: 0.4rem 1rem;
+  background: var(--header-search-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-pill);
+
+  i {
+    font-size: 0.85rem;
+    color: #444444;
+  }
+
+  input {
+    border: 0;
+    outline: 0;
+    background: transparent;
+    width: 100%;
+    font-size: 0.8rem;
+  }
+}
+
+.search-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 1050;
+  background: #ffffff;
+  border: 1px solid #e8e2da;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.search-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+
+  &:hover {
+    background: #f6f1eb;
+  }
+
+  img {
+    width: 48px;
+    height: 60px;
+    object-fit: cover;
+    border-radius: 8px;
+    background: #ece4da;
+    flex-shrink: 0;
+  }
+
+  small {
+    color: #8a8178;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 0.65rem;
+  }
+}
+
+.search-name {
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+
+.search-price {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.site-icon-btn {
+  position: relative;
+  display: inline-flex;
+  color: #111111;
+  font-size: 1.15rem;
+  text-decoration: none;
+}
+
+.site-badge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--header-badge-bg);
+  color: #ffffff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+}
+
+.site-user-btn {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #000000;
+  color: #ffffff;
+  border: 0;
+  border-radius: 50%;
+  font-size: 1rem;
+  text-decoration: none;
+
+  &:hover {
+    background: #222222;
+    color: #ffffff;
+  }
+}
+
+.site-user-menu {
+  min-width: 220px;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 991.98px) {
+  .site-actions {
+    padding: 1rem 0;
+    flex-wrap: wrap;
+  }
+  .site-search {
+    width: 100%;
+  }
+  .site-search-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+}

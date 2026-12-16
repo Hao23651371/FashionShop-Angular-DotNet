@@ -10,6 +10,8 @@
 *.userosscache
 *.sln.docstates
 *.env
+/backend/.local/
+/backend/database/FashionShopDB_PostgreSQL.sql
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs

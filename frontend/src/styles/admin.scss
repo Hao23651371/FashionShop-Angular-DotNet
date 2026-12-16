@@ -1,0 +1,188 @@
+/* =======================================================
+   FASHION SHOP - ADMIN LAYOUT STYLES
+   Chuyển đổi từ admin/admin.css bản Java gốc
+   ======================================================= */
+.admin-app-layout {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  background-color: #f8fafc;
+  color: #1e293b;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.admin-sidebar {
+  width: 260px;
+  min-width: 260px;
+  background-color: #1a1c21;
+  color: #94a3b8;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  border-right: 1px solid #282b32;
+  transition: width 0.25s ease, min-width 0.25s ease, transform 0.3s ease;
+  overflow-y: auto;
+
+  &.collapsed {
+    width: 78px;
+    min-width: 78px;
+
+    .brand-title,
+    .sidebar-section-title,
+    .sidebar-nav .nav-link span,
+    .admin-user-meta,
+    .admin-user-chevron,
+    .sidebar-link-muted span {
+      display: none !important;
+    }
+
+    .sidebar-logo-area {
+      justify-content: center;
+      padding-left: 0.75rem !important;
+      padding-right: 0.75rem !important;
+    }
+
+    .sidebar-nav .nav-link {
+      justify-content: center !important;
+      padding: 0.65rem;
+    }
+  }
+}
+
+.brand-badge-red .brand-logo-img {
+  width: 32px;
+  height: 32px;
+  display: block;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.sidebar-toggle-btn {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 1.25rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+}
+
+.sidebar-section-title {
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.sidebar-nav .nav-link {
+  color: #94a3b8;
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 0.65rem 0.9rem;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+
+  i {
+    font-size: 1.05rem;
+  }
+
+  &:hover {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.06);
+  }
+
+  &.active {
+    background-color: #5c56f6;
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(92, 86, 246, 0.4);
+  }
+}
+
+.admin-user-card {
+  background-color: #272a31;
+  border: 1px solid #333741;
+  transition: all 0.2s ease;
+  cursor: pointer;
+
+  &:hover {
+    background-color: #333741;
+    border-color: #4b5563;
+  }
+
+  &.active {
+    background: linear-gradient(135deg, rgba(92, 86, 246, 0.25), rgba(124, 58, 237, 0.25));
+    border-color: #5c56f6;
+    box-shadow: 0 0 10px rgba(92, 86, 246, 0.25);
+  }
+}
+
+.admin-avatar-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  font-size: 1.05rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.status-indicator-green {
+  width: 9px;
+  height: 9px;
+  background-color: #10b981;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #10b981;
+  border: 1.5px solid #1e2128;
+}
+
+.sidebar-link-muted {
+  color: #94a3b8;
+  font-size: 0.82rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  transition: color 0.2s ease;
+  background: transparent;
+  border: 0;
+  width: 100%;
+  text-align: left;
+
+  &:hover {
+    color: #ffffff;
+  }
+}
+
+.sidebar-link-logout {
+  color: #f87171;
+
+  &:hover {
+    color: #ef4444;
+  }
+}
+
+.admin-main-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-topbar {
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 0.85rem 1.5rem;
+}
+
+.admin-content {
+  padding: 1.5rem;
+  flex: 1;
+}
