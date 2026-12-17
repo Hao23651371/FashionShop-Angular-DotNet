@@ -179,6 +179,12 @@ public sealed partial class CatalogController
         page.AddParagraph("Sản phẩm bán chạy").Format.SpaceBefore = 18;
         foreach (var x in report.GetProperty("topProducts").EnumerateArray())
             page.AddParagraph(x.GetProperty("productName").GetString() + "    " + Money(x.GetProperty("revenue").GetDecimal()));
+        page.AddParagraph("Kênh thanh toán").Format.SpaceBefore = 18;
+        foreach (var channel in report.GetProperty("paymentChannels").EnumerateArray())
+            page.AddParagraph(channel.GetProperty("label").GetString() + "    " + Money(channel.GetProperty("amount").GetDecimal()));
+        page.AddParagraph("Tồn kho cần chú ý").Format.SpaceBefore = 18;
+        foreach (var item in report.GetProperty("urgentStockItems").EnumerateArray())
+            page.AddParagraph(item.GetProperty("productName").GetString() + " • Còn " + item.GetProperty("currentStock").GetInt32());
         if (!string.IsNullOrWhiteSpace(note))
             page.AddParagraph(note).Format.SpaceBefore = 18;
         var renderer = new PdfDocumentRenderer

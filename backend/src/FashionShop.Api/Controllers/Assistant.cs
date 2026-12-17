@@ -8,14 +8,8 @@ public sealed partial class CatalogController
 
     async Task<string> Embed(string input)
     {
-        using var client = Client();
-        client.Timeout = TimeSpan.FromSeconds(15);
-        using var response = await client.PostAsJsonAsync(Ollama + "/api/embed", new { model = "bge-m3", input }, HttpContext.RequestAborted);
-        response.EnsureSuccessStatusCode();
-        var data = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var vector = data.GetProperty("embeddings")[0].Deserialize<float[]>();
-        Check(vector?.Length == 1024, "Sai kích thước vector", 503);
-        return JsonSerializer.Serialize(vector);
+        return await ProductIndexWorker.Embed(HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>(),
+            Config, input, HttpContext.RequestAborted);
     }
 
     [Authorize(Roles = Staff), HttpPost("admin/embeddings/rebuild")]

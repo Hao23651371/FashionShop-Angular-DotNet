@@ -1,52 +1,123 @@
-import { Component, inject } from '@angular/core';
+import { Component, HostListener, inject } from '@angular/core';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 
 @Component({
   selector: 'app-confirm-modal',
   standalone: true,
+  styles: [
+    `
+      .cf-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(18, 18, 18, 0.55);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 2000;
+        padding: 16px;
+        animation: cfFade 0.15s ease;
+      }
+      .cf-box {
+        background: #ffffff;
+        width: 100%;
+        max-width: 420px;
+        padding: 28px 26px 22px;
+        text-align: center;
+        border-top: 3px solid #b02a37;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+        animation: cfPop 0.18s ease;
+      }
+      .cf-icon {
+        width: 54px;
+        height: 54px;
+        margin: 0 auto 14px;
+        border-radius: 50%;
+        background: #fbeaec;
+        color: #b02a37;
+        display: grid;
+        place-items: center;
+        font-size: 1.6rem;
+      }
+      .cf-title {
+        font-family: 'Playfair Display', serif;
+        font-size: 1.3rem;
+        margin: 0 0 8px;
+        color: #121212;
+      }
+      .cf-message {
+        font-size: 0.9rem;
+        color: #555555;
+        line-height: 1.55;
+        margin: 0 0 22px;
+      }
+      .cf-actions {
+        display: flex;
+        gap: 10px;
+      }
+      .cf-btn {
+        flex: 1;
+        padding: 11px 12px;
+        font-size: 0.75rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid #121212;
+        background: #ffffff;
+        color: #121212;
+      }
+      .cf-btn:hover {
+        background: #f5f5f5;
+      }
+      .cf-btn.danger {
+        background: #b02a37;
+        border-color: #b02a37;
+        color: #ffffff;
+      }
+      .cf-btn.danger:hover {
+        background: #8f1f2b;
+        border-color: #8f1f2b;
+      }
+      @keyframes cfFade {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes cfPop {
+        from {
+          transform: translateY(8px) scale(0.97);
+          opacity: 0;
+        }
+        to {
+          transform: none;
+          opacity: 1;
+        }
+      }
+    `,
+  ],
   template: `
     @if (dialog.state(); as modal) {
-      <div class="modal-backdrop fade show" style="z-index: 1080"></div>
       <div
-        class="modal fade show d-block"
-        tabindex="-1"
+        class="cf-overlay"
         role="dialog"
         aria-modal="true"
-        style="z-index: 1085"
+        aria-labelledby="cfTitle"
+        (click)="onOverlayClick($event)"
       >
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow-lg rounded-3">
-            <div class="modal-header border-bottom-0 pb-0">
-              <h5 class="modal-title fw-bold">{{ modal.title }}</h5>
-              <button
-                type="button"
-                class="btn-close"
-                aria-label="Đóng"
-                (click)="dialog.close(false)"
-              ></button>
-            </div>
-            <div class="modal-body text-secondary">
-              {{ modal.message }}
-            </div>
-            <div class="modal-footer border-top-0 pt-0">
-              <button
-                type="button"
-                class="btn btn-outline-secondary btn-sm px-3"
-                (click)="dialog.close(false)"
-              >
-                {{ modal.cancelText }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm px-3"
-                [class.btn-danger]="modal.variant === 'danger'"
-                [class.btn-primary]="modal.variant === 'primary'"
-                [class.btn-dark]="modal.variant === 'dark' || !modal.variant"
-                (click)="dialog.close(true)"
-              >
-                {{ modal.confirmText }}
-              </button>
-            </div>
+        <div class="cf-box">
+          <div class="cf-icon"><i class="bi bi-exclamation-triangle"></i></div>
+          <h3 class="cf-title" id="cfTitle">{{ modal.title || 'Xác nhận' }}</h3>
+          <p class="cf-message">{{ modal.message }}</p>
+          <div class="cf-actions">
+            <button type="button" class="cf-btn" (click)="dialog.close(false)">
+              {{ modal.cancelText || 'Quay lại' }}
+            </button>
+            <button type="button" class="cf-btn danger" (click)="dialog.close(true)">
+              {{ modal.confirmText || 'Đồng ý' }}
+            </button>
           </div>
         </div>
       </div>
@@ -55,4 +126,17 @@ import { ConfirmDialogService } from '../../core/services/confirm-dialog.service
 })
 export class ConfirmModalComponent {
   readonly dialog = inject(ConfirmDialogService);
+
+  onOverlayClick(event: MouseEvent): void {
+    if (event.target === event.currentTarget) {
+      this.dialog.close(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    if (this.dialog.state()) {
+      this.dialog.close(false);
+    }
+  }
 }

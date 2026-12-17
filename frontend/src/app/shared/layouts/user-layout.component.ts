@@ -16,26 +16,29 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
   imports: [RouterOutlet, RouterLink, RouterLinkActive, FormsModule, DecimalPipe, ChatbotWidgetComponent],
   template: `
     <div class="customer-site">
+      <!-- Header giống 1:1 user-header.html -->
       <header class="site-header sticky-top">
         <nav class="navbar navbar-expand-lg site-navbar">
           <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none" routerLink="/">
-              <img src="/images/logo.png" alt="FashionShop" class="site-brand-logo" />
-              <span class="site-brand-name">FashionShop</span>
+            <!-- Logo -->
+            <a class="navbar-brand site-brand d-flex align-items-center gap-2 text-decoration-none" routerLink="/">
+              <img src="/images/logo.png" alt="Fashion Shop" class="site-brand-logo" />
+              <span class="site-brand-name">FASHION SHOP</span>
             </a>
 
             <button
-              class="navbar-toggler border-0"
+              class="navbar-toggler border-0 shadow-none"
               type="button"
               data-bs-toggle="collapse"
-              data-bs-target="#mainSiteNavbar"
+              data-bs-target="#mainNav"
               aria-label="Mở menu"
             >
               <span class="navbar-toggler-icon"></span>
             </button>
 
-            <div class="collapse navbar-collapse" id="mainSiteNavbar">
-              <ul class="navbar-nav mx-auto site-nav-links align-items-lg-center">
+            <div class="collapse navbar-collapse" id="mainNav">
+              <!-- 1. Menu điều hướng (Trang chủ, Sản phẩm, Sale HOT) -->
+              <ul class="navbar-nav mx-auto site-nav-links">
                 <li class="nav-item">
                   <a
                     class="nav-link"
@@ -47,33 +50,34 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                   </a>
                 </li>
                 <li class="nav-item">
-                  <a class="nav-link" routerLink="/shop" routerLinkActive="active">Cửa hàng</a>
+                  <a class="nav-link" routerLink="/shop" routerLinkActive="active">Sản phẩm</a>
                 </li>
                 <li class="nav-item">
                   <a
-                    class="nav-link d-inline-flex align-items-center gap-1"
+                    class="nav-link d-flex align-items-center gap-2"
                     routerLink="/sale"
                     routerLinkActive="active"
                   >
-                    <span>Sale</span>
-                    <span class="sale-hot-badge">HOT</span>
+                    Sale <span class="sale-hot-badge">HOT</span>
                   </a>
                 </li>
               </ul>
 
-              <div class="site-actions d-flex align-items-center gap-3">
-                <!-- Live Search 3 tầng -->
+              <!-- Bên phải: tìm kiếm, yêu thích, giỏ hàng, tài khoản -->
+              <div class="d-flex align-items-center gap-3 site-actions">
+                <!-- 2. Ô tìm kiếm -->
                 <div class="site-search-wrap position-relative">
                   <form class="site-search" (ngSubmit)="submitSearch()">
                     <i class="bi bi-search"></i>
                     <input
                       type="search"
-                      name="q"
+                      name="keyword"
                       [ngModel]="searchQuery()"
                       (ngModelChange)="onSearchInput($event)"
                       (focus)="showDropdown.set(true)"
                       (blur)="closeDropdownDelayed()"
-                      placeholder="Tìm sản phẩm, phong cách..."
+                      placeholder="Tìm kiếm bộ sưu tập..."
+                      aria-label="Tìm kiếm"
                       autocomplete="off"
                     />
                   </form>
@@ -86,23 +90,20 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                           [routerLink]="['/shop', item.id]"
                           (mousedown)="showDropdown.set(false)"
                         >
-                          <img
-                            [src]="item.imageUrl || '/images/logo.png'"
-                            [alt]="item.name"
-                          />
+                          <img [src]="item.imageUrl || '/images/logo.png'" [alt]="item.name" />
                           <div class="flex-grow-1 min-w-0">
                             <small class="d-block">{{ item.categoryName }}</small>
                             <div class="search-name text-truncate">{{ item.name }}</div>
                             <div class="search-price text-dark">
                               @if (item.onSale && item.salePrice !== null) {
                                 <span class="text-danger me-2">
-                                  {{ item.salePrice | number: '1.0-0' }}đ
+                                  {{ item.salePrice | number: '1.0-0' }} ₫
                                 </span>
                                 <span class="text-muted text-decoration-line-through small fw-normal">
-                                  {{ item.price | number: '1.0-0' }}đ
+                                  {{ item.price | number: '1.0-0' }} ₫
                                 </span>
                               } @else {
-                                {{ item.price | number: '1.0-0' }}đ
+                                {{ item.price | number: '1.0-0' }} ₫
                               }
                             </div>
                           </div>
@@ -112,15 +113,15 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                   }
                 </div>
 
-                <!-- Wishlist -->
-                <a routerLink="/wishlist" class="site-icon-btn" aria-label="Danh sách yêu thích">
+                <!-- 3. Yêu thích -->
+                <a routerLink="/wishlist" class="site-icon-btn" aria-label="Yêu thích">
                   <i class="bi bi-heart"></i>
                   @if (auth.wishlistCount() > 0) {
                     <span class="site-badge">{{ auth.wishlistCount() }}</span>
                   }
                 </a>
 
-                <!-- Cart -->
+                <!-- 4. Giỏ hàng -->
                 <a routerLink="/cart" class="site-icon-btn" aria-label="Giỏ hàng">
                   <i class="bi bi-bag"></i>
                   @if (auth.cartCount() > 0) {
@@ -128,8 +129,25 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                   }
                 </a>
 
-                <!-- User Menu -->
-                @if (auth.isAuthenticated()) {
+                <!-- 5. Tài khoản / Đăng nhập & Đăng ký -->
+                @if (!auth.isAuthenticated()) {
+                  <div class="d-flex align-items-center gap-2">
+                    <a
+                      routerLink="/login"
+                      class="btn btn-dark btn-sm rounded-pill px-3 text-uppercase"
+                      style="font-size: 0.72rem; letter-spacing: 0.08em"
+                    >
+                      Đăng nhập
+                    </a>
+                    <a
+                      routerLink="/register"
+                      class="btn btn-outline-dark btn-sm rounded-pill px-3 text-uppercase"
+                      style="font-size: 0.72rem; letter-spacing: 0.08em"
+                    >
+                      Đăng ký
+                    </a>
+                  </div>
+                } @else {
                   <div class="dropdown">
                     <button
                       type="button"
@@ -137,6 +155,7 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                       data-bs-toggle="dropdown"
                       aria-expanded="false"
                       aria-label="Tài khoản"
+                      title="Tài khoản của tôi"
                     >
                       <i class="bi bi-person-fill"></i>
                     </button>
@@ -156,7 +175,7 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                       }
                       <li>
                         <a class="dropdown-item py-2" routerLink="/account">
-                          <i class="bi bi-person me-2"></i>Hồ sơ cá nhân
+                          <i class="bi bi-person me-2"></i>Tài khoản của tôi
                         </a>
                       </li>
                       <li>
@@ -177,10 +196,6 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                       </li>
                     </ul>
                   </div>
-                } @else {
-                  <a routerLink="/login" class="site-user-btn" title="Đăng nhập">
-                    <i class="bi bi-person"></i>
-                  </a>
                 }
               </div>
             </div>
@@ -192,6 +207,7 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
         <router-outlet />
       </main>
 
+      <!-- Footer giống 1:1 user-footer.html -->
       <footer class="site-footer bg-white border-top pt-5 pb-4 mt-auto">
         <div class="container">
           <div class="row g-4 mb-4">
@@ -221,10 +237,12 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
                   </a>
                 </li>
                 <li>
-                  <a routerLink="/shop" class="text-muted text-decoration-none">Tất cả sản phẩm</a>
+                  <a routerLink="/shop" class="text-muted text-decoration-none">Phụ kiện Atelier</a>
                 </li>
                 <li>
-                  <a routerLink="/sale" class="text-muted text-decoration-none">Sale &amp; Ưu đãi</a>
+                  <a [routerLink]="['/shop']" [queryParams]="{ onSaleOnly: 'true' }" class="text-muted text-decoration-none">
+                    Sale &amp; Ưu đãi
+                  </a>
                 </li>
               </ul>
             </div>
@@ -232,18 +250,16 @@ import { ChatbotWidgetComponent } from '../../features/chatbot/chatbot-widget.co
             <div class="col-6 col-md-3">
               <h6 class="fw-bold text-uppercase small mb-3">Dịch vụ khách hàng</h6>
               <ul class="list-unstyled small text-muted d-flex flex-column gap-2">
-                <li><a routerLink="/policy" class="text-muted text-decoration-none">Chính sách đổi trả</a></li>
-                <li><a routerLink="/support" class="text-muted text-decoration-none">Hỗ trợ khách hàng</a></li>
-                <li><a routerLink="/terms" class="text-muted text-decoration-none">Điều khoản &amp; Bảo mật</a></li>
+                <li><a routerLink="/policy" class="text-muted text-decoration-none">Chính sách đổi trả trong 30 ngày</a></li>
+                <li><a routerLink="/support" class="text-muted text-decoration-none">Hướng dẫn chọn kích cỡ</a></li>
+                <li><a routerLink="/policy" class="text-muted text-decoration-none">Bảo mật thông tin khách hàng</a></li>
                 <li><a routerLink="/orders" class="text-muted text-decoration-none">Theo dõi đơn hàng</a></li>
               </ul>
             </div>
 
             <div class="col-12 col-md-3">
               <h6 class="fw-bold text-uppercase small mb-3">Hệ thống Atelier</h6>
-              <p class="text-muted small mb-1">
-                <i class="bi bi-geo-alt me-1"></i> 12 Nguyễn Văn Bảo, P.4, Gò Vấp, TP.HCM
-              </p>
+              <p class="text-muted small mb-1"><i class="bi bi-geo-alt me-1"></i> Flagship Store: 12 Nguyễn Huệ, Q.1, TP.HCM</p>
               <p class="text-muted small mb-1"><i class="bi bi-telephone me-1"></i> Hotline: 1900 6868</p>
               <p class="text-muted small mb-1"><i class="bi bi-envelope me-1"></i> Email: atelier&#64;fashionshop.vn</p>
             </div>

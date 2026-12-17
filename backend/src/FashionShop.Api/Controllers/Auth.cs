@@ -68,7 +68,8 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
         var start = Now;
         var end = previous?.ExpiresAt ?? start.AddDays(7);
         var seconds = (int)(end - start).TotalSeconds;
-        Check(seconds > 0, "Hết phiên", 401);
+        if (seconds <= 0)
+            return SessionUnauthorized("Hết phiên");
         var raw = Convert.ToHexString(RandomNumberGenerator.GetBytes(48));
         Db.RefreshSessions.Add(new() { AccountId = a.Id, Hash = Hash(raw), Family = previous?.Family ?? Guid.NewGuid().ToString(), ExpiresAt = end });
         var jwt = new JwtSecurityToken("FashionShop", "Angular", new Claim[] { new("sub", a.Id.ToString()), new("profileId", u.Id.ToString()), new("email", a.Email), new("role", a.Role), new("jti", Guid.NewGuid().ToString()) }, start, start.AddMinutes(30), new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
@@ -113,18 +114,26 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
     {
         var origin = config["FrontendOrigin"] ?? (env.IsDevelopment() ? "http://localhost:4200" : "");
         Check(origin.Length > 0 && Request.Headers.Origin.ToString() == origin && Request.Headers["Sec-Fetch-Site"] != "cross-site" && Request.Headers["X-Requested-With"] == "XMLHttpRequest", "CSRF", 403);
-        var hash = Hash(Request.Cookies[Cookie] ?? "");
+        var token = Request.Cookies[Cookie];
+        if (string.IsNullOrWhiteSpace(token))
+            return null;
+        var hash = Hash(token);
         return Db.RefreshSessions.SingleOrDefault(x => x.Hash == hash);
     }
+
+    UnauthorizedObjectResult SessionUnauthorized(string message) =>
+        Unauthorized(new { code = "UNAUTHORIZED", message, errors = (object?)null, traceId = HttpContext.TraceIdentifier });
 
     [HttpPost("auth/token/refresh")]
     public object Refresh()
     {
-        var s = Session() ?? throw new Fault(401, "Thiếu phiên");
+        var s = Session();
+        if (s == null)
+            return SessionUnauthorized("Thiếu phiên");
         if (s.Revoked)
         {
             Db.RefreshSessions.Where(x => x.Family == s.Family).ExecuteUpdate(v => v.SetProperty(x => x.Revoked, true));
-            throw new Fault(401, "Phiên đã bị thu hồi");
+            return SessionUnauthorized("Phiên đã bị thu hồi");
         }
 
         s.Revoked = true;
@@ -134,7 +143,7 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
         }
         catch (DbUpdateConcurrencyException)
         {
-            throw new Fault(401, "Phiên đã sử dụng");
+            return SessionUnauthorized("Phiên đã sử dụng");
         }
     }
 
@@ -153,7 +162,7 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
     public record EmailInput(string Email);
     public record Recovery(string Credential);
     public record ResetInput(string Email, string Otp, string NewPassword, string ConfirmPassword);
-    record Pending(string Name, string Phone, string Password, string Code, DateTime End);
+    record Pending(string Name, string Phone, string Password, string Code, DateTime End, long? ExistingId);
     static string Code() => RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
     async Task Send(string email, string code, string eventType = "REGISTER_OTP")
     {
@@ -163,7 +172,14 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
             client.Timeout = TimeSpan.FromSeconds(5);
             try
             {
-                using var result = await client.PostAsJsonAsync(url, new { eventType, email, otp = code, expiresInSeconds = 300 });
+                using var result = await client.PostAsJsonAsync(url, new
+            {
+                eventType, email, otp = code, expiresInSeconds = 300,
+                toEmail = email, otpCode = code, recipientName = "Khách hàng",
+                subject = eventType == "REGISTER_OTP" ? "Xác thực đăng ký FashionShop" : "Đặt lại mật khẩu FashionShop",
+                actionText = eventType == "REGISTER_OTP" ? "xác thực tài khoản" : "đặt lại mật khẩu",
+                htmlContent = $"<p>Mã xác nhận FashionShop của bạn là <strong>{code}</strong>. Mã có hiệu lực trong 5 phút.</p>"
+            });
                 if (result.IsSuccessStatusCode)
                     return;
             }
@@ -212,8 +228,11 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
             errors["termsAccepted"] = ["Cần đồng ý điều khoản"];
         if (errors.Count > 0)
             throw new Fault(400, "Kiểm tra thông tin đăng ký", errors);
-        Check(Lookup(email) == null && Lookup(phone) == null, "Email hoặc điện thoại đã tồn tại", 409);
-        var pending = new Pending(r.FullName.Trim(), phone, BCrypt.Net.BCrypt.HashPassword(r.Password), Code(), Now.AddMinutes(5));
+        var existing = Lookup(email);
+        var owner = Lookup(phone);
+        Check((existing == null || existing is { EmailVerified: false, Role: "CUSTOMER", Status: "ACTIVE" })
+            && (owner == null || owner.Id == existing?.Id), "Email hoặc điện thoại đã tồn tại", 409);
+        var pending = new Pending(r.FullName.Trim(), phone, BCrypt.Net.BCrypt.HashPassword(r.Password), Code(), Now.AddMinutes(5), existing?.Id);
         await Send(email, pending.Code);
         cache.Set("register:" + email, pending, TimeSpan.FromMinutes(Demo ? 30 : 5));
         return new
@@ -246,6 +265,17 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
         var p = FindPending(email);
         Check((Demo && r.Otp == "111111") || (p.End > Now && p.Code == r.Otp), "OTP không hợp lệ");
         using var tx = Db.Database.BeginTransaction();
+        // Verification of an existing registration must never replace its password or profile.
+        if (p.ExistingId is long existingId)
+        {
+            var updated = Db.Accounts.Where(x => x.Id == existingId && x.Email == email &&
+                !x.EmailVerified && x.Role == "CUSTOMER" && x.Status == "ACTIVE")
+                .ExecuteUpdate(set => set.SetProperty(x => x.EmailVerified, true));
+            Check(updated == 1, "Tài khoản đã thay đổi. Vui lòng đăng nhập.", 409);
+            tx.Commit();
+            cache.Remove("register:" + email);
+            return Done("Đã xác thực tài khoản. Vui lòng đăng nhập bằng mật khẩu trước đó.");
+        }
         var a = new Account
         {
             Email = email,

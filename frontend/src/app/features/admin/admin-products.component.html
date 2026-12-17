@@ -1,0 +1,202 @@
+<div class="catalog-page">
+  <div class="catalog-heading">
+    <div>
+      <div class="breadcrumb-line">
+        <i class="bi bi-house"></i> TRANG CHỦ <span>/</span> SẢN PHẨM
+      </div>
+      <h1>Quản lý Sản phẩm</h1>
+      <p>Quản lý toàn bộ sản phẩm và tồn kho trên hệ thống.</p>
+    </div>
+    <div class="catalog-actions">
+      <a routerLink="/admin/categories" class="btn catalog-light">Danh mục</a
+      ><a class="btn catalog-primary" routerLink="/admin/products/new"
+        ><i class="bi bi-plus-lg"></i> Thêm sản phẩm mới</a
+      >
+    </div>
+  </div>
+  <div class="catalog-stats row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Tổng mẫu phục trang</span><strong>{{ stats().totalProducts }}</strong
+        ><em>{{ stats().activeProducts }} đang bán</em><i class="bi bi-grid"></i>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Danh mục hoạt động</span><strong>{{ stats().visibleCategories }}</strong
+        ><em>Đang hiển thị</em><i class="bi bi-check-circle"></i>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Cảnh báo sắp hết hàng</span><strong>{{ stats().lowStockCount }}</strong
+        ><em>{{ stats().outOfStockCount }} hết hàng</em><i class="bi bi-exclamation-triangle"></i>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Giá trị kho ước tính</span><strong>{{ stats().inventoryValue | number }}</strong
+        ><em>VNĐ</em><i class="bi bi-wallet2"></i>
+      </div>
+    </div>
+  </div>
+  <section class="catalog-panel">
+    <div class="catalog-tabs">
+      <a class="active" routerLink="/admin/products">
+        Tất cả sản phẩm <b>{{ stats().totalProducts }}</b>
+      </a>
+      <a routerLink="/admin/categories">
+        Danh mục hàng hóa <b>{{ stats().visibleCategories }}</b>
+      </a>
+      <span class="sync-note"><i class="bi bi-circle-fill"></i> Đồng bộ kho thực tế</span>
+    </div>
+
+    <!-- Filters -->
+    <div class="catalog-filters">
+      <label>
+        <i class="bi bi-search"></i>
+        <input
+          type="text"
+          [(ngModel)]="keyword"
+          (keyup.enter)="load(1)"
+          placeholder="Tìm kiếm theo tên sản phẩm, mã SKU..."
+        />
+      </label>
+      <select [(ngModel)]="categoryId" (ngModelChange)="load(1)">
+        <option [ngValue]="null">Danh mục: Tất cả</option>
+        @for (cat of categories(); track cat.id) {
+          <option [ngValue]="cat.id">{{ cat.name }}</option>
+        }
+      </select>
+      <select [(ngModel)]="status" (ngModelChange)="load(1)">
+        <option value="">Trạng thái: Tất cả</option>
+        <option value="ACTIVE">Hoạt động</option>
+        <option value="INACTIVE">Tạm dừng</option>
+      </select>
+      <select [(ngModel)]="stock" (ngModelChange)="load(1)">
+        <option value="">Kho hàng: Tất cả mức tồn</option>
+        <option value="AVAILABLE">Còn hàng</option>
+        <option value="LOW">Sắp hết hàng</option>
+        <option value="OUT">Hết hàng</option>
+      </select>
+      <button type="button" class="btn catalog-primary" (click)="load(1)">
+        <i class="bi bi-search me-1"></i> Lọc
+      </button>
+    </div>
+
+    <!-- Product Table -->
+    <div class="table-responsive">
+      <table class="catalog-table">
+        <thead>
+          <tr>
+            <th>MÃ SKU</th>
+            <th>MẪU ẢNH</th>
+            <th>TÊN SẢN PHẨM</th>
+            <th>DANH MỤC</th>
+            <th>GIÁ BÁN</th>
+            <th>TỒN KHO / BIẾN THỂ</th>
+            <th>TRẠNG THÁI</th>
+            <th>THAO TÁC</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr>
+              <td colspan="8" class="text-center py-5 text-muted">
+                Đang tải danh sách sản phẩm...
+              </td>
+            </tr>
+          } @else if (items().length === 0) {
+            <tr>
+              <td colspan="8" class="text-center py-5 text-muted">Chưa có sản phẩm nào phù hợp.</td>
+            </tr>
+          } @else {
+            @for (p of items(); track p.id) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/admin/products/edit', p.id]" class="sku">
+                    {{ p.code || '#PRD-' + formatCode(p.id) }}
+                  </a>
+                </td>
+                <td>
+                  @if (p.imageUrl) {
+                    <img [src]="p.imageUrl" [alt]="p.name" class="product-thumb" />
+                  } @else {
+                    <div class="product-thumb placeholder"><i class="bi bi-image"></i></div>
+                  }
+                </td>
+                <td>
+                  <strong>{{ p.name }}</strong>
+                  <small
+                    >{{ p.gender || 'Atelier Essential' }} • {{ p.variantCount ?? 0 }} SKU</small
+                  >
+                </td>
+                <td>
+                  <span class="category-tag">{{ p.categoryName }}</span>
+                </td>
+                <td>
+                  @if (p.onSale && p.salePrice) {
+                    <b>{{ p.salePrice | number: '1.0-0' }} đ</b>
+                    <del>{{ p.price | number: '1.0-0' }} đ</del>
+                  } @else {
+                    <b>{{ p.price | number: '1.0-0' }} đ</b>
+                  }
+                </td>
+                <td>
+                  <b>{{ p.totalStock ?? 0 }}</b> cái
+                  <span
+                    class="stock-badge"
+                    [class.stock-low]="(p.totalStock ?? 0) < 5"
+                    [class.stock-ok]="(p.totalStock ?? 0) >= 5"
+                  >
+                    {{
+                      (p.totalStock ?? 0) === 0
+                        ? 'Hết hàng'
+                        : (p.totalStock ?? 0) < 5
+                          ? 'Sắp hết hàng'
+                          : 'Còn hàng'
+                    }}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="status-pill"
+                    [class.status-active]="p.status === 'ACTIVE'"
+                    [class.status-inactive]="p.status !== 'ACTIVE'"
+                  >
+                    {{ p.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng' }}
+                  </span>
+                </td>
+                <td class="action-cell">
+                  @if (p.status === 'ACTIVE') {
+                    <button type="button" title="Ẩn sản phẩm" (click)="toggleStatus(p)">
+                      <i class="bi bi-eye-slash text-warning"></i>
+                    </button>
+                  } @else {
+                    <button type="button" title="Hiện sản phẩm" (click)="toggleStatus(p)">
+                      <i class="bi bi-eye text-success"></i>
+                    </button>
+                  }
+                  <a [routerLink]="['/admin/products/edit', p.id]" title="Chỉnh sửa sản phẩm">
+                    <i class="bi bi-pencil-square text-primary"></i>
+                  </a>
+                  <button type="button" title="Xóa sản phẩm" (click)="remove(p)">
+                    <i class="bi bi-trash3 text-danger"></i>
+                  </button>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <div class="catalog-footer">
+      <span>
+        Hiển thị <b>{{ items().length }}</b> trên tổng số <b>{{ totalItems() }}</b> sản phẩm
+      </span>
+      <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="load($event)" />
+    </div>
+  </section>
+</div>

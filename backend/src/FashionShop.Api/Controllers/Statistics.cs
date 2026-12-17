@@ -70,7 +70,7 @@ public sealed partial class CatalogController
         var best = weeklyData.MaxBy(x => x.revenue)!;
         var categoryRevenues = sold.GroupBy(x => Names[x.Product.CategoryId]).Select(g => new { name = g.Key, revenue = g.Sum(x => x.Amount), share = Ratio(g.Sum(x => x.Amount), sold.Sum(x => x.Amount)) });
         var channelRevenues = all.GroupBy(o => o.PaymentMethod).Select(g => new { channelName = g.Key, revenue = Revenue(g), share = Ratio(Revenue(g), totalRevenue), dotClass = g.Key.ToLowerInvariant(), totalOrders = g.Count(), completedOrders = g.Count(o => o.Status == "COMPLETED"), cancelledOrders = g.Count(o => o.Status == "CANCELLED"), successRate = Ratio(g.Count(o => o.Status == "COMPLETED"), g.Count()) }).ToList();
-        var topProducts = sold.GroupBy(x => x.Product.Id).OrderByDescending(g => g.Sum(x => x.Item.Quantity)).Take(10).Select((g, i) =>
+        var topProducts = sold.GroupBy(x => x.Product.Id).OrderByDescending(g => g.Sum(x => x.Amount)).ThenBy(g => g.Key).Take(5).Select((g, i) =>
         {
             var currentStock = levels.GetValueOrDefault(g.Key);
             var revenue = g.Sum(x => x.Amount);
@@ -142,11 +142,54 @@ public sealed partial class CatalogController
     public object Export(DateOnly? startDate, DateOnly? endDate)
     {
         var(a, b) = Range(startDate, endDate);
-        var orders = Period(a, b).Where(Counted).ToList();
+        var report = System.Text.Json.JsonSerializer.SerializeToElement(Statistics(a, b), System.Text.Json.JsonSerializerOptions.Web);
         using var book = new XLWorkbook();
-        book.AddWorksheet("Doanh thu").Cell(1, 1).InsertTable(orders.Select(o => new { o.OrderCode, o.Status, o.Subtotal, o.DiscountAmount, o.TotalAmount }));
-        book.AddWorksheet("Sản phẩm").Cell(1, 1).InsertTable(SoldItems(orders).Select(x => new { x.Item.ProductName, x.Item.Color, x.Item.Size, x.Item.Quantity, x.Amount }));
-        book.AddWorksheet("Tồn kho").Cell(1, 1).InsertTable(Stocks().Select(s => new { s.ProductName, s.CategoryName, s.CurrentStock }));
+        var overview = book.AddWorksheet("Tổng quan & KPI");
+        overview.Cell(1, 1).Value = "FashionShop • " + report.GetProperty("dateRangeLabel").GetString();
+        overview.Cell(1, 1).Style.Font.Bold = true;
+        overview.Cell(3, 1).Value = "Chỉ tiêu";
+        overview.Cell(3, 2).Value = "Giá trị";
+        overview.Cell(3, 3).Value = "Tăng trưởng (%)";
+        int row = 4;
+        foreach (var (key, label) in new[] { ("revenueKpi", "Doanh thu"), ("ordersKpi", "Đơn hàng"),
+            ("aovKpi", "Giá trị đơn trung bình"), ("soldProductsKpi", "Sản phẩm đã bán") })
+        {
+            var kpi = report.GetProperty(key);
+            overview.Cell(row, 1).Value = label;
+            overview.Cell(row, 2).Value = kpi.GetProperty("value").GetDecimal();
+            overview.Cell(row++, 3).Value = kpi.GetProperty("growthRate").GetDecimal();
+        }
+        overview.Column(1).Width = 44;
+        overview.Columns(2, 3).Width = 22;
+        overview.Column(2).Style.NumberFormat.Format = "#,##0";
+        overview.Range("A3:C3").Style.Font.Bold = true;
+
+        var detail = book.AddWorksheet("Chi tiết đơn hàng");
+        detail.Cell(1, 1).InsertTable(report.GetProperty("weeklyData").EnumerateArray()
+            .SelectMany(period => period.GetProperty("items").EnumerateArray()).Select(x => new
+            {
+                Ngày = x.GetProperty("formattedSoldDate").GetString(),
+                Mã_đơn = x.GetProperty("orderCode").GetString(),
+                Sản_phẩm = x.GetProperty("productName").GetString(),
+                Màu = x.GetProperty("color").GetString(), Size = x.GetProperty("size").GetString(),
+                Số_lượng = x.GetProperty("quantity").GetInt32(), Đơn_giá = x.GetProperty("unitPrice").GetDecimal(),
+                Thành_tiền = x.GetProperty("totalPrice").GetDecimal()
+            }));
+        var top = book.AddWorksheet("Top sản phẩm");
+        top.Cell(1, 1).InsertTable(report.GetProperty("topProducts").EnumerateArray().Select(x => new
+        {
+            Hạng = x.GetProperty("rank").GetInt32(), Sản_phẩm = x.GetProperty("productName").GetString(),
+            Danh_mục = x.GetProperty("categoryName").GetString(), Đã_bán = x.GetProperty("soldQuantity").GetInt32(),
+            Doanh_thu = x.GetProperty("revenue").GetDecimal(), Tỷ_trọng = x.GetProperty("share").GetDecimal(),
+            Tồn_kho = x.GetProperty("currentStock").GetInt32(), Đề_xuất = x.GetProperty("recommendation").GetString()
+        }));
+        foreach (var sheet in new[] { detail, top })
+        {
+            sheet.Columns(1, 8).Width = 21;
+            sheet.Column(2).Width = 32;
+            sheet.Column(3).Width = 32;
+            sheet.SheetView.FreezeRows(1);
+        }
         return Excel(book, "Statistics");
     }
 }

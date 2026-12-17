@@ -18,6 +18,7 @@ public sealed partial class CatalogController
                 p.CategoryId,
                 categoryName = c.Name,
                 p.ImageUrl,
+                p.Price,
                 v.Sku,
                 v.Size,
                 v.Color,
@@ -31,6 +32,7 @@ public sealed partial class CatalogController
         {
             paged = Page(rows.Where(x => (stockStatus == "ALL" || stockStatus == x.stockLevel) && (categoryId == null || categoryId == x.CategoryId) && Fold(x.productName + " " + x.Sku + " " + x.Color + " " + x.Size).Contains(Fold(keyword ?? "")))),
             totalVariants = rows.Count,
+            inventoryValue = rows.Sum(x => x.Price * x.StockQuantity),
             totalStockQuantity = rows.Sum(x => x.StockQuantity),
             outOfStockCount = rows.Count(x => x.StockQuantity == 0),
             lowStockCount = rows.Count(x => x.stockLevel == "LOW"),

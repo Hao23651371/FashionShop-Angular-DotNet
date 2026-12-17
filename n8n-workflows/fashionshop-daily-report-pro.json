@@ -1,0 +1,165 @@
+{
+  "name": "FashionShop - Báo Cáo Doanh Thu & Vận Hành Pro (AI + PDF)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 22 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger-22h",
+      "name": "Schedule Trigger (22h mỗi tối)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:5000/api/v1/reports/daily-sales",
+        "options": {
+          "timeout": 15000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "fetch-daily-sales",
+      "name": "Lấy số liệu FashionShop",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5000/api/v1/reports/ai-analysis",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({date:$json.reportDateIso}) }}",
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "gemini-ai-analysis",
+      "name": "Phân tích AI Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5000/api/v1/reports/daily-pdf",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ date: $('Lấy số liệu FashionShop').item.json.reportDateIso, aiAnalysis: $json.aiAnalysis || '' }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "id": "generate-pdf-report",
+      "name": "Tạo File Báo Cáo PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "reports@example.invalid",
+        "toEmail": "admin@example.invalid",
+        "subject": "FashionShop • Báo cáo ngày",
+        "emailFormat": "html",
+        "html": "<p>Báo cáo bán hàng và phân tích trong tệp PDF đính kèm.</p>",
+        "options": {
+          "attachments": "data"
+        }
+      },
+      "id": "send-email-admin",
+      "name": "Gửi Email Cho Admin",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1160,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (22h mỗi tối)": {
+      "main": [
+        [
+          {
+            "node": "Lấy số liệu FashionShop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy số liệu FashionShop": {
+      "main": [
+        [
+          {
+            "node": "Phân tích AI Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phân tích AI Gemini": {
+      "main": [
+        [
+          {
+            "node": "Tạo File Báo Cáo PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tạo File Báo Cáo PDF": {
+      "main": [
+        [
+          {
+            "node": "Gửi Email Cho Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "executionOrder": "v1"
+  },
+  "active": false
+}

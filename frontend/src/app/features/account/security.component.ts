@@ -1,3 +1,7 @@
+import { catchError, of } from 'rxjs';
+import { AccountMenuComponent } from './account-menu.component';
+import { DatePipe } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -9,47 +13,23 @@ import { AccountService } from './account.service';
 @Component({
   selector: 'app-security',
   standalone: true,
-  imports: [FormsModule, RouterLink],
-  template: `
-    <div class="container py-5" style="max-width: 560px">
-      <div class="custom-card p-4 p-md-5">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <div>
-            <h1 class="h4 fw-bold brand-font mb-1">Đổi mật khẩu</h1>
-            <p class="text-muted small mb-0">Bảo vệ tài khoản FashionShop của bạn</p>
-          </div>
-          <a routerLink="/account" class="btn btn-outline-secondary btn-sm rounded-pill">Hồ sơ</a>
-        </div>
-
-        @if (errorMsg()) {
-          <div class="alert alert-danger small py-2">{{ errorMsg() }}</div>
-        }
-
-        <form (ngSubmit)="onSubmit()">
-          <div class="mb-3">
-            <label class="form-label small fw-semibold">Mật khẩu hiện tại</label>
-            <input type="password" name="currentPassword" class="form-control" [(ngModel)]="form.currentPassword" required />
-          </div>
-          <div class="mb-3">
-            <label class="form-label small fw-semibold">Mật khẩu mới (tối thiểu 6 ký tự)</label>
-            <input type="password" name="newPassword" class="form-control" [(ngModel)]="form.newPassword" required />
-          </div>
-          <div class="mb-4">
-            <label class="form-label small fw-semibold">Xác nhận mật khẩu mới</label>
-            <input type="password" name="confirmPassword" class="form-control" [(ngModel)]="form.confirmPassword" required />
-          </div>
-          <button type="submit" class="btn btn-dark-custom w-100" [disabled]="submitting()">
-            @if (submitting()) { Đang cập nhật... } @else { Cập nhật mật khẩu }
-          </button>
-        </form>
-      </div>
-    </div>
-  `,
+  imports: [AccountMenuComponent, DatePipe, FormsModule, RouterLink],
+  templateUrl: './security.component.html',
+  styleUrl: './account.scss',
 })
 export class SecurityComponent {
   private readonly accountService = inject(AccountService);
   private readonly toast = inject(ToastService);
 
+  readonly profile = toSignal(this.accountService.getProfile().pipe(catchError(() => of(null))), {
+    initialValue: null,
+  });
+  readonly fields = [
+    { name: 'currentPassword', label: 'Mật khẩu hiện tại (Mật khẩu cũ)' },
+    { name: 'newPassword', label: 'Mật khẩu mới' },
+    { name: 'confirmPassword', label: 'Xác nhận lại mật khẩu mới' },
+  ] as const;
+  visible = { currentPassword: false, newPassword: false, confirmPassword: false };
   form = { currentPassword: '', newPassword: '', confirmPassword: '' };
   readonly submitting = signal(false);
   readonly errorMsg = signal<string | null>(null);
@@ -69,10 +49,12 @@ export class SecurityComponent {
       return;
     }
 
+    if (!this.form.currentPassword || this.submitting()) return;
     this.submitting.set(true);
     this.accountService.changePassword(this.form).subscribe({
       next: (res) => {
         this.submitting.set(false);
+        this.visible = { currentPassword: false, newPassword: false, confirmPassword: false };
         this.form = { currentPassword: '', newPassword: '', confirmPassword: '' };
         this.toast.success(res.message || 'Đổi mật khẩu thành công!');
       },

@@ -138,6 +138,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
                 c.Code,
                 c.Name,
                 c.Description,
+                endDate = DateOnly.FromDateTime(c.EndDate),
                 c.DiscountType,
                 c.DiscountValue,
                 c.MaxDiscount,
@@ -296,10 +297,40 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
         client.Timeout = TimeSpan.FromSeconds(4);
         try
         {
-            using var response = await client.PostAsJsonAsync(url, new { eventType = type, orderId = o.Id, o.OrderCode, o.Status, o.TotalAmount, o.PaymentMethod, o.PaymentStatus });
+            var customerEmail = await (from u in Db.UserProfiles
+                join a in Db.Accounts on u.AccountId equals a.Id
+                where u.Id == o.UserProfileId select a.Email).FirstOrDefaultAsync();
+            var rows = await (from i in Db.OrderItems
+                join v in Db.ProductVariants on i.VariantId equals v.Id
+                where i.OrderId == o.Id
+                select new { i.ProductName, i.Size, i.Color, i.Quantity, i.UnitPrice, v.StockQuantity }).ToListAsync();
+            var low = rows.Where(x => x.StockQuantity <= 5).ToList();
+            var state = o.Status switch
+            {
+                "PENDING" => "Chờ xác nhận", "CONFIRMED" => "Đã xác nhận", "SHIPPING" => "Đang giao",
+                "COMPLETED" => "Hoàn thành", "CANCELLED" => "Đã hủy", _ => o.Status
+            };
+            var created = type == "ORDER_CREATED";
+            var payload = new
+            {
+                eventType = type, orderId = o.Id, o.OrderCode, o.Status, o.PaymentMethod, o.PaymentStatus,
+                orderStatus = o.Status, orderStatusText = state, notifyAdmin = created, totalAmountRaw = o.TotalAmount,
+                totalAmount = o.TotalAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")),
+                actionMessage = created ? "Đơn hàng đã được tạo" : $"Cập nhật đơn hàng • {state}",
+                customerEmail, o.RecipientName, o.RecipientPhone, o.ShippingAddress, createdAt = o.CreatedAt.Local(),
+                paymentMethodText = o.PaymentMethod switch { "COD" => "Thanh toán khi nhận hàng", "BANK_TRANSFER" => "Chuyển khoản", _ => "Ví điện tử" },
+                paymentStatusText = o.PaymentStatus switch { "PAID" => "Đã thanh toán", "FAILED" => "Thất bại", _ => "Chưa thanh toán" },
+                isPaid = o.PaymentStatus == "PAID",
+                items = rows.Select(x => new { x.ProductName, x.Size, x.Color, x.Quantity, x.UnitPrice }),
+                hasLowStock = low.Count > 0,
+                lowStockItems = low.Select(x => new { x.ProductName, x.Size, x.Color, remainingStock = x.StockQuantity }),
+                lowStockHtml = string.Concat(low.Select(x => "<p>" + System.Net.WebUtility.HtmlEncode(
+                    $"{x.ProductName} ({x.Size} / {x.Color}) còn {x.StockQuantity}") + "</p>"))
+            };
+            using var response = await client.PostAsJsonAsync(url, payload);
             response.EnsureSuccessStatusCode();
         }
-        catch (Exception e)when (e is HttpRequestException or TaskCanceledException)
+        catch (Exception)
         {
             HttpContext.RequestServices.GetRequiredService<ILogger<CheckoutController>>().LogWarning("Webhook failed for order {Id}", o.Id);
         }

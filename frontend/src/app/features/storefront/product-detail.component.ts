@@ -1,4 +1,4 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,211 +10,360 @@ import {
   ProductVariantDto,
 } from '../../core/models/api.models';
 import { ToastService } from '../../core/services/toast.service';
+import { resolveColorHex } from '../../core/utils/color-swatch.util';
 import { ProductCardComponent } from '../../shared/components/product-card.component';
 import { StorefrontService } from './storefront.service';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, DecimalPipe, ProductCardComponent],
+  imports: [RouterLink, DecimalPipe, DatePipe, ProductCardComponent],
   template: `
-    <div class="container py-4 py-md-5">
+    <div class="container py-4 py-md-5 product-detail-page">
       @if (loading()) {
         <div class="text-center py-5 text-muted">
           <div class="spinner-border spinner-border-sm me-2"></div>Đang tải chi tiết sản phẩm...
         </div>
       } @else if (notFound()) {
         <div class="custom-card p-5 text-center">
-          <h2 class="h4 fw-bold mb-2">Không tìm thấy sản phẩm</h2>
+          <h2 class="h4 fw-bold font-serif mb-2">Không tìm thấy sản phẩm</h2>
           <p class="text-muted small mb-4">Sản phẩm này có thể đã ngừng kinh doanh hoặc không tồn tại.</p>
-          <a routerLink="/shop" class="btn btn-dark-custom btn-sm">Quay lại cửa hàng</a>
+          <a routerLink="/shop" class="btn btn-dark rounded-0 px-4 py-2 text-uppercase fs-8 letter-spacing-1">
+            Quay lại cửa hàng
+          </a>
         </div>
       } @else if (product(); as p) {
-        <nav aria-label="breadcrumb" class="mb-4 small">
-          <ol class="breadcrumb mb-0">
-            <li class="breadcrumb-item"><a routerLink="/" class="text-decoration-none text-muted">Trang chủ</a></li>
-            <li class="breadcrumb-item"><a routerLink="/shop" class="text-decoration-none text-muted">Cửa hàng</a></li>
-            <li class="breadcrumb-item active text-dark">{{ p.name }}</li>
-          </ol>
+        <!-- Breadcrumb -->
+        <nav aria-label="breadcrumb" class="product-breadcrumb">
+          <a routerLink="/">Trang chủ</a>
+          <span class="separator"><i class="bi bi-chevron-right"></i></span>
+          <a routerLink="/shop">Sản phẩm</a>
+          <span class="separator"><i class="bi bi-chevron-right"></i></span>
+          <a [routerLink]="['/shop']" [queryParams]="{ categoryId: p.categoryId }">{{ p.categoryName }}</a>
+          <span class="separator"><i class="bi bi-chevron-right"></i></span>
+          <span class="current">{{ p.name }}</span>
         </nav>
 
-        <div class="row g-4 g-lg-5 mb-5">
-          <!-- Gallery -->
-          <div class="col-lg-6">
-            <div class="custom-card overflow-hidden mb-3 bg-light" style="aspect-ratio: 4/5">
-              <img
-                [src]="activeImage() || p.imageUrl || '/images/logo.png'"
-                [alt]="p.name"
-                class="w-100 h-100 object-fit-cover"
-              />
-            </div>
-            @if (p.imageUrls.length > 1) {
-              <div class="d-flex gap-2 overflow-auto pb-1">
-                @for (img of p.imageUrls; track img) {
-                  <button
-                    type="button"
-                    class="p-0 border rounded overflow-hidden flex-shrink-0"
-                    [class.border-dark]="activeImage() === img"
-                    [class.border-2]="activeImage() === img"
-                    style="width: 72px; height: 90px"
-                    (click)="activeImage.set(img)"
-                  >
-                    <img [src]="img" [alt]="p.name" class="w-100 h-100 object-fit-cover" />
-                  </button>
+        <!-- Main Product Card -->
+        <div class="product-main-card">
+          <div class="row g-4 align-items-start">
+            <!-- Left: Compact Gallery + Thumbnails -->
+            <div class="col-md-5">
+              <div class="detail-gallery-box">
+                @if (activeImage() || p.imageUrl) {
+                  <img [src]="activeImage() || p.imageUrl!" [alt]="p.name" class="detail-main-img" />
+                } @else {
+                  <i class="bi bi-image detail-img-placeholder"></i>
                 }
-              </div>
-            }
-          </div>
 
-          <!-- Info & Variant Selector -->
-          <div class="col-lg-6">
-            <div class="d-flex align-items-center gap-2 mb-2">
-              <span class="badge bg-light text-dark border">{{ p.categoryName }}</span>
-              <span class="badge bg-light text-secondary border">{{ p.genderLabel }}</span>
-              @if (p.onSale && p.discountPercent > 0) {
-                <span class="badge bg-danger">-{{ p.discountPercent }}%</span>
-              }
-            </div>
-
-            <h1 class="h2 fw-bold brand-font mb-3">{{ p.name }}</h1>
-
-            <div class="d-flex align-items-baseline gap-3 mb-4">
-              @if (p.onSale && p.salePrice !== null) {
-                <span class="h3 fw-bold text-danger mb-0">{{ p.salePrice | number: '1.0-0' }}đ</span>
-                <span class="h5 text-muted text-decoration-line-through mb-0">{{ p.price | number: '1.0-0' }}đ</span>
-              } @else {
-                <span class="h3 fw-bold text-dark mb-0">{{ p.price | number: '1.0-0' }}đ</span>
-              }
-            </div>
-
-            <!-- Color Picker -->
-            <div class="mb-4">
-              <div class="small fw-semibold mb-2">
-                Màu sắc: <span class="text-muted fw-normal">{{ selectedColor() || 'Chọn màu' }}</span>
-              </div>
-              <div class="d-flex flex-wrap gap-2">
-                @for (c of p.colors; track c.name) {
-                  <button
-                    type="button"
-                    class="btn btn-sm d-inline-flex align-items-center gap-2 rounded-pill px-3"
-                    [class.btn-dark]="selectedColor() === c.name"
-                    [class.btn-outline-secondary]="selectedColor() !== c.name"
-                    (click)="selectColor(c.name)"
-                  >
-                    <span class="rounded-circle border" [style.backgroundColor]="c.hex" style="width: 14px; height: 14px"></span>
-                    <span>{{ c.name }}</span>
-                  </button>
-                }
-              </div>
-            </div>
-
-            <!-- Size Picker -->
-            <div class="mb-4">
-              <div class="small fw-semibold mb-2">
-                Kích cỡ: <span class="text-muted fw-normal">{{ selectedSize() || 'Chọn size' }}</span>
-              </div>
-              <div class="d-flex flex-wrap gap-2">
-                @for (s of p.sizes; track s) {
-                  <button
-                    type="button"
-                    class="btn btn-sm px-3"
-                    [class.btn-dark]="selectedSize() === s"
-                    [class.btn-outline-dark]="selectedSize() !== s"
-                    (click)="selectSize(s)"
-                  >
-                    {{ s }}
-                  </button>
-                }
-              </div>
-            </div>
-
-            <!-- SKU & Stock Status -->
-            <div class="p-3 rounded-3 bg-light border mb-4 small">
-              @if (selectedVariant(); as v) {
-                <div class="d-flex justify-content-between align-items-center">
-                  <span>Mã SKU: <strong>{{ v.sku || '#' + v.id }}</strong></span>
-                  @if (v.inStock && v.stockQuantity > 0) {
-                    <span class="text-success fw-semibold">
-                      <i class="bi bi-check-circle me-1"></i>Còn {{ v.stockQuantity }} sản phẩm
-                    </span>
-                  } @else {
-                    <span class="text-danger fw-semibold">
-                      <i class="bi bi-x-circle me-1"></i>Hết hàng
-                    </span>
+                <div class="detail-badges">
+                  @if (p.soldOut) {
+                    <span class="detail-badge-soldout">HẾT HÀNG</span>
+                  } @else if (p.onSale && p.discountPercent > 0) {
+                    <span class="detail-badge-sale">-{{ p.discountPercent }}%</span>
+                  }
+                  @if (p.genderLabel) {
+                    <span class="detail-badge-gender">{{ p.genderLabel }}</span>
                   }
                 </div>
-              } @else {
-                <span class="text-muted">Vui lòng chọn cặp màu sắc &amp; kích cỡ khả dụng.</span>
+
+                <button
+                  type="button"
+                  class="btn-wishlist-float"
+                  [class.active]="isWishlisted()"
+                  (click)="toggleWishlist()"
+                  [title]="isWishlisted() ? 'Bỏ khỏi yêu thích' : 'Thêm vào yêu thích'"
+                  aria-label="Yêu thích"
+                >
+                  <i class="bi" [class.bi-heart-fill]="isWishlisted()" [class.bi-heart]="!isWishlisted()"></i>
+                </button>
+              </div>
+
+              @if (galleryImages().length > 1) {
+                <div class="detail-thumbnails-row d-flex justify-content-center gap-2 flex-wrap">
+                  @for (img of galleryImages(); track img) {
+                    <button
+                      type="button"
+                      class="thumb-square-btn"
+                      [class.active]="activeImage() === img"
+                      (click)="activeImage.set(img)"
+                    >
+                      <img [src]="img" [alt]="p.name" class="thumb-square-img" />
+                    </button>
+                  }
+                </div>
               }
             </div>
 
-            <!-- Quantity & Actions -->
-            <div class="d-flex align-items-center gap-3 mb-4 flex-wrap">
-              <div class="input-group" style="width: 130px">
-                <button type="button" class="btn btn-outline-secondary" (click)="changeQty(-1)" [disabled]="quantity() <= 1">−</button>
-                <input type="text" class="form-control text-center fw-semibold" [value]="quantity()" readonly />
-                <button
-                  type="button"
-                  class="btn btn-outline-secondary"
-                  (click)="changeQty(1)"
-                  [disabled]="!selectedVariant() || quantity() >= (selectedVariant()?.stockQuantity ?? 1)"
-                >+</button>
+            <!-- Right: Product Info & Variant Selector -->
+            <div class="col-md-7">
+              <div class="product-meta-header">
+                <span class="product-category-tag">{{ p.categoryName }}</span>
+                <span class="product-sku-tag">
+                  SKU: {{ selectedVariant()?.sku || 'FS-' + p.id }}
+                </span>
               </div>
 
-              <button
-                type="button"
-                class="btn btn-dark-custom flex-grow-1 py-2"
-                [disabled]="!canPurchase() || addingCart()"
-                (click)="addToCart()"
-              >
-                <i class="bi bi-bag-plus me-2"></i>
-                @if (addingCart()) { Đang thêm... } @else { Thêm vào giỏ hàng }
-              </button>
+              <h1 class="product-title-large">{{ p.name }}</h1>
 
-              <button
-                type="button"
-                class="btn btn-outline-dark py-2 px-4"
-                [disabled]="!canPurchase()"
-                (click)="buyNow()"
-              >
-                Mua ngay
-              </button>
+              <!-- Price Row -->
+              <div class="product-price-row">
+                @if (p.onSale && p.salePrice !== null) {
+                  <span class="price-current sale">{{ p.salePrice | number: '1.0-0' }} ₫</span>
+                  <span class="price-old">{{ p.price | number: '1.0-0' }} ₫</span>
+                  <span class="price-discount-tag">
+                    Tiết kiệm {{ p.price - p.salePrice | number: '1.0-0' }} ₫
+                  </span>
+                } @else {
+                  <span class="price-current">{{ p.price | number: '1.0-0' }} ₫</span>
+                }
+              </div>
 
-              <button
-                type="button"
-                class="btn btn-outline-danger py-2 px-3"
-                (click)="toggleWishlist()"
-                [title]="isWishlisted() ? 'Bỏ yêu thích' : 'Yêu thích'"
-              >
-                <i class="bi" [class.bi-heart-fill]="isWishlisted()" [class.bi-heart]="!isWishlisted()"></i>
-              </button>
-            </div>
+              <!-- Color Swatches -->
+              <div class="option-group-title">
+                <span>Màu sắc: <span class="option-selected-val">{{ selectedColor() || 'Chưa chọn' }}</span></span>
+              </div>
+              <div class="color-swatches">
+                @for (c of p.colors; track c.name) {
+                  <label class="color-swatch-item" [title]="c.name">
+                    <input
+                      type="radio"
+                      name="productColor"
+                      [value]="c.name"
+                      [checked]="selectedColor() === c.name"
+                      (change)="selectColor(c.name)"
+                    />
+                    <span class="color-swatch-btn" [style.backgroundColor]="colorHex(c.name, c.hex)"></span>
+                  </label>
+                }
+              </div>
 
-            <!-- Description -->
-            <div class="border-top pt-4">
-              <h2 class="h6 fw-bold text-uppercase mb-2">Mô tả sản phẩm</h2>
-              <p class="text-muted small mb-0" style="white-space: pre-line">
-                {{ p.description || 'Thiết kế tinh tế thuộc bộ sưu tập FashionShop Atelier.' }}
-              </p>
+              <!-- Size Selector + Size Guide Modal Trigger -->
+              <div class="option-group-title">
+                <span>Kích cỡ: <span class="option-selected-val">{{ selectedSize() || 'Chưa chọn' }}</span></span>
+                <button type="button" class="size-guide-link" (click)="sizeGuideOpen.set(true)">
+                  <i class="bi bi-rulers"></i>
+                  <span>Hướng dẫn chọn size</span>
+                </button>
+              </div>
+              <div class="size-options">
+                @for (s of p.sizes; track s) {
+                  <label class="size-option-item" [class.disabled]="!isSizeAvailableForColor(s)">
+                    <input
+                      type="radio"
+                      name="productSize"
+                      [value]="s"
+                      [checked]="selectedSize() === s"
+                      [disabled]="!isSizeAvailableForColor(s)"
+                      (change)="selectSize(s)"
+                    />
+                    <span class="size-btn">{{ s }}</span>
+                  </label>
+                }
+              </div>
+
+              <!-- Stock Indicator -->
+              @if (selectedVariant(); as v) {
+                @if (v.inStock && v.stockQuantity > 0) {
+                  <div class="stock-indicator in-stock">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span>Còn hàng — Sẵn sàng giao ({{ v.stockQuantity }} sản phẩm)</span>
+                  </div>
+                } @else {
+                  <div class="stock-indicator out-of-stock">
+                    <i class="bi bi-x-circle-fill"></i>
+                    <span>Phiên bản màu &amp; size này hiện tạm hết hàng</span>
+                  </div>
+                }
+              } @else {
+                <div class="stock-indicator out-of-stock">
+                  <i class="bi bi-exclamation-circle-fill"></i>
+                  <span>Vui lòng chọn màu sắc và kích cỡ khả dụng</span>
+                </div>
+              }
+
+              <!-- Quantity Controller -->
+              <div class="option-group-title">
+                <span>Số lượng</span>
+              </div>
+              <div class="quantity-controller">
+                <button
+                  type="button"
+                  class="quantity-btn"
+                  [disabled]="quantity() <= 1 || !canPurchase()"
+                  (click)="changeQty(-1)"
+                  aria-label="Giảm số lượng"
+                >
+                  −
+                </button>
+                <input type="text" class="quantity-input" [value]="quantity()" readonly aria-label="Số lượng" />
+                <button
+                  type="button"
+                  class="quantity-btn"
+                  [disabled]="!canPurchase() || quantity() >= (selectedVariant()?.stockQuantity ?? 1)"
+                  (click)="changeQty(1)"
+                  aria-label="Tăng số lượng"
+                >
+                  +
+                </button>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="action-buttons-wrap">
+                <button
+                  type="button"
+                  class="btn-add-cart"
+                  [disabled]="!canPurchase() || addingCart()"
+                  (click)="addToCart()"
+                >
+                  <i class="bi bi-bag-plus"></i>
+                  <span>@if (addingCart()) { Đang thêm... } @else { Thêm vào giỏ hàng }</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-buy-now"
+                  [disabled]="!canPurchase()"
+                  (click)="buyNow()"
+                >
+                  <i class="bi bi-lightning-charge"></i>
+                  <span>Mua ngay</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
+
+        <!-- Description & Product Specs Card -->
+        <section class="detail-desc-card">
+          <h2 class="detail-desc-title">Mô tả &amp; Thông số sản phẩm</h2>
+          <div class="detail-desc-content">
+            {{ p.description || 'Thiết kế tinh tế thuộc bộ sưu tập FashionShop Atelier với chất liệu tuyển chọn và đường may chuẩn mực.' }}
+          </div>
+
+          <table class="product-spec-table">
+            <tbody>
+              <tr>
+                <th>Danh mục</th>
+                <td>{{ p.categoryName }}</td>
+              </tr>
+              <tr>
+                <th>Đối tượng</th>
+                <td>{{ p.genderLabel }}</td>
+              </tr>
+              <tr>
+                <th>Trạng thái</th>
+                <td>{{ p.soldOut ? 'Tạm hết hàng' : 'Đang kinh doanh' }}</td>
+              </tr>
+              <tr>
+                <th>Tổng tồn kho</th>
+                <td>{{ p.totalStock }} sản phẩm</td>
+              </tr>
+              <tr>
+                <th>Ngày ra mắt</th>
+                <td>{{ p.createdAt | date: 'dd/MM/yyyy' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
 
         <!-- Related Products -->
         @if (relatedProducts().length > 0) {
-          <section class="border-top pt-5">
-            <h2 class="h4 fw-bold brand-font mb-4">Sản phẩm tương tự</h2>
-            <div class="row row-cols-2 row-cols-md-4 g-3 g-md-4">
+          <section class="related-products-section">
+            <h2 class="related-section-title">Sản phẩm tương tự</h2>
+            <div class="related-products-grid">
               @for (item of relatedProducts(); track item.id) {
-                <div class="col">
-                  <app-product-card [product]="item" [showWishlistBtn]="false" />
-                </div>
+                <app-product-card [product]="item" [showWishlistBtn]="false" />
               }
             </div>
           </section>
         }
       }
     </div>
+
+    <!-- Size Guide Modal (Legacy #sizeGuideModal) -->
+    @if (sizeGuideOpen()) {
+      <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" style="background: rgba(0, 0, 0, 0.52)" (click)="sizeGuideOpen.set(false)">
+        <div class="modal-dialog modal-dialog-centered modal-lg" (click)="$event.stopPropagation()">
+          <div class="modal-content rounded-0 border-0 shadow">
+            <div class="modal-header border-bottom px-4 py-3">
+              <div>
+                <h5 class="modal-title font-serif fw-bold mb-0">
+                  <i class="bi bi-rulers me-2"></i>Bảng hướng dẫn chọn size
+                </h5>
+                <small class="text-muted">Thông số chuẩn Fashion Shop Atelier (tính theo cm &amp; kg)</small>
+              </div>
+              <button type="button" class="btn-close" aria-label="Đóng" (click)="sizeGuideOpen.set(false)"></button>
+            </div>
+            <div class="modal-body p-4">
+              <div class="table-responsive">
+                <table class="table table-bordered align-middle text-center mb-3 small">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Size</th>
+                      <th>Chiều cao (cm)</th>
+                      <th>Cân nặng (kg)</th>
+                      <th>Vòng ngực (cm)</th>
+                      <th>Vòng eo (cm)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="fw-bold">S</td>
+                      <td>150 – 160</td>
+                      <td>42 – 50</td>
+                      <td>82 – 86</td>
+                      <td>64 – 68</td>
+                    </tr>
+                    <tr>
+                      <td class="fw-bold">M</td>
+                      <td>158 – 168</td>
+                      <td>50 – 58</td>
+                      <td>86 – 90</td>
+                      <td>68 – 72</td>
+                    </tr>
+                    <tr>
+                      <td class="fw-bold">L</td>
+                      <td>165 – 174</td>
+                      <td>58 – 67</td>
+                      <td>90 – 96</td>
+                      <td>72 – 78</td>
+                    </tr>
+                    <tr>
+                      <td class="fw-bold">XL</td>
+                      <td>170 – 180</td>
+                      <td>67 – 76</td>
+                      <td>96 – 102</td>
+                      <td>78 – 84</td>
+                    </tr>
+                    <tr>
+                      <td class="fw-bold">2XL</td>
+                      <td>175 – 185</td>
+                      <td>76 – 86</td>
+                      <td>102 – 108</td>
+                      <td>84 – 90</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="small text-muted mb-0">
+                <i class="bi bi-info-circle me-1"></i>
+                Nếu số đo của bạn nằm giữa 2 kích cỡ, hãy chọn size lớn hơn để mặc thoải mái hoặc nhắn cho Trợ lý AI ở góc phải để được tư vấn theo dáng người.
+              </p>
+            </div>
+            <div class="modal-footer border-top-0 pt-0 px-4 pb-3">
+              <button
+                type="button"
+                class="btn btn-dark rounded-0 px-4 fs-8 text-uppercase letter-spacing-1"
+                (click)="sizeGuideOpen.set(false)"
+              >
+                Đã hiểu
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
   `,
 })
 export class ProductDetailComponent implements OnInit {
@@ -235,6 +384,18 @@ export class ProductDetailComponent implements OnInit {
   readonly selectedSize = signal<string | null>(null);
   readonly quantity = signal(1);
   readonly addingCart = signal(false);
+  readonly sizeGuideOpen = signal(false);
+
+  colorHex(name: string, hex?: string | null): string {
+    return resolveColorHex(name, hex);
+  }
+
+  readonly galleryImages = computed<string[]>(() => {
+    const p = this.product();
+    if (!p) return [];
+    const list = p.imageUrls?.length ? p.imageUrls : p.imageUrl ? [p.imageUrl] : [];
+    return Array.from(new Set(list.filter(Boolean)));
+  });
 
   readonly selectedVariant = computed<ProductVariantDto | null>(() => {
     const p = this.product();
@@ -259,6 +420,14 @@ export class ProductDetailComponent implements OnInit {
       }
       this.loadProduct(id);
     });
+  }
+
+  isSizeAvailableForColor(size: string): boolean {
+    const p = this.product();
+    const color = this.selectedColor();
+    if (!p || !color) return false;
+    const variant = p.variants.find((v) => v.color === color && v.size === size);
+    return Boolean(variant && variant.inStock && variant.stockQuantity > 0);
   }
 
   private loadProduct(id: number): void {
@@ -290,9 +459,20 @@ export class ProductDetailComponent implements OnInit {
   selectColor(color: string): void {
     this.selectedColor.set(color);
     this.quantity.set(1);
+    const p = this.product();
+    if (!p) return;
+    // Auto-select first available size for this color if current size is out of stock
+    const currentSize = this.selectedSize();
+    if (!currentSize || !this.isSizeAvailableForColor(currentSize)) {
+      const firstValid = p.sizes.find((s) => this.isSizeAvailableForColor(s));
+      if (firstValid) {
+        this.selectedSize.set(firstValid);
+      }
+    }
   }
 
   selectSize(size: string): void {
+    if (!this.isSizeAvailableForColor(size)) return;
     this.selectedSize.set(size);
     this.quantity.set(1);
   }

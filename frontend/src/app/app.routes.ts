@@ -180,8 +180,8 @@ export const routes: Routes = [
       },
       {
         path: 'settings',
-        loadComponent: () =>
-          import('./features/admin/admin-settings.component').then((m) => m.AdminSettingsComponent),
+        pathMatch: 'full',
+        redirectTo: 'dashboard',
       },
       {
         path: 'account',

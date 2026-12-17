@@ -64,8 +64,30 @@ public sealed partial class CheckoutController
     [HttpGet("orders")]
     public object List(string status = "all") => ListOrders(Db.Orders.Where(o => o.UserProfileId == Uid), status);
     [Authorize(Roles = Staff), HttpGet("admin/orders")]
-    public object AdminList(string status = "all", string? keyword = null) => ListOrders(Db.Orders, status, keyword);
-    object ListOrders(IQueryable<Orders> query, string status, string? keyword = null)
+    public object AdminList(string status = "all", string? keyword = null, string? q = null,
+        string? payment = null, DateOnly? from = null, DateOnly? to = null)
+    {
+        Check(from == null || to == null || from <= to, "Khoảng ngày không hợp lệ");
+        var query = Db.Orders.AsQueryable();
+        if (!string.IsNullOrWhiteSpace(payment) && payment != "ALL")
+            query = query.Where(o => o.PaymentMethod == payment);
+        // Web filters use the shop's local calendar (UTC+7), including the whole end date.
+        if (from.HasValue)
+        {
+            Check(from.Value.Year > 1, "Ngày bắt đầu không hợp lệ");
+            var start = from.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+            query = query.Where(o => o.CreatedAt >= start);
+        }
+        if (to.HasValue)
+        {
+            Check(to.Value.Year < 9999, "Ngày kết thúc không hợp lệ");
+            var end = to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc).AddHours(-7);
+            query = query.Where(o => o.CreatedAt < end);
+        }
+        return ListOrders(query, status, keyword ?? q, groupPending: status.Equals("awaiting", StringComparison.OrdinalIgnoreCase));
+    }
+
+    object ListOrders(IQueryable<Orders> query, string status, string? keyword = null, bool groupPending = false)
     {
         var rows = query.OrderByDescending(o => o.Id).ToList();
         string Tab(Orders o) => o.Status switch
@@ -83,7 +105,7 @@ public sealed partial class CheckoutController
         }.ToDictionary(t => t, t => rows.Count(o => Tab(o) == t));
         counts["all"] = rows.Count;
         var currentTab = status.ToLowerInvariant();
-        var orders = rows.Where(o => (currentTab == "all" || Tab(o) == currentTab) && (string.IsNullOrEmpty(keyword) || (o.OrderCode + " " + o.RecipientName + " " + o.RecipientPhone).Contains(keyword, StringComparison.OrdinalIgnoreCase))).Select(Detail).ToList();
+        var orders = rows.Where(o => (currentTab == "all" || Tab(o) == currentTab || (groupPending && (Tab(o) is "pending" or "confirmed"))) && (string.IsNullOrEmpty(keyword) || (o.OrderCode + " " + o.RecipientName + " " + o.RecipientPhone).Contains(keyword, StringComparison.OrdinalIgnoreCase))).Select(Detail).ToList();
         return new
         {
             orders,

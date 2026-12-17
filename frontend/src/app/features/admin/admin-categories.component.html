@@ -1,0 +1,238 @@
+<div class="catalog-page">
+  <div class="catalog-heading">
+    <div>
+      <div class="breadcrumb-line">
+        <i class="bi bi-house"></i> TRANG CHỦ <span>/</span> DANH MỤC
+      </div>
+      <h1>Quản lý Danh mục</h1>
+      <p>Phân loại sản phẩm và quản trị trạng thái hiển thị trên toàn hệ thống cửa hàng.</p>
+    </div>
+    <div class="catalog-actions">
+      <button class="btn catalog-primary" (click)="openModal()">
+        <i class="bi bi-plus-lg"></i> Thêm danh mục
+      </button>
+    </div>
+  </div>
+  <div class="catalog-stats row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Tổng số danh mục</span><strong>{{ stats().total }}</strong
+        ><em>Toàn hệ thống</em><i class="bi bi-grid"></i>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Danh mục đang hiển thị</span><strong>{{ stats().visible }}</strong
+        ><em>Đang hiển thị</em><i class="bi bi-check-circle"></i>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Danh mục đang ẩn</span><strong>{{ stats().hidden }}</strong
+        ><em>Đang ẩn</em><i class="bi bi-exclamation-triangle"></i>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="catalog-stat">
+        <span>Sản phẩm đã phân loại</span><strong>{{ stats().products }}</strong
+        ><em>Tất cả danh mục</em><i class="bi bi-wallet2"></i>
+      </div>
+    </div>
+  </div>
+  <section class="catalog-panel">
+    <div class="catalog-tabs">
+      <a class="active" routerLink="/admin/categories">
+        Tất cả danh mục <b>{{ stats().total }}</b>
+      </a>
+      <a routerLink="/admin/products">Sản phẩm</a>
+      <span class="sync-note"><i class="bi bi-circle-fill"></i> Dữ liệu đồng bộ trực tiếp</span>
+    </div>
+
+    <!-- Filters -->
+    <div class="catalog-filters">
+      <label>
+        <i class="bi bi-search"></i>
+        <input
+          type="text"
+          [(ngModel)]="keyword"
+          (keyup.enter)="load(1)"
+          placeholder="Tìm kiếm theo tên danh mục..."
+          autocomplete="off"
+        />
+      </label>
+      <select [(ngModel)]="statusFilter" (ngModelChange)="load(1)">
+        <option value="">Trạng thái: Tất cả</option>
+        <option value="VISIBLE">Đang hiển thị</option>
+        <option value="HIDDEN">Đang ẩn</option>
+      </select>
+      <button type="button" class="btn catalog-light" (click)="load(1)">
+        <i class="bi bi-filter me-1"></i> Lọc dữ liệu
+      </button>
+      @if (keyword || statusFilter) {
+        <button type="button" class="btn catalog-light text-danger" (click)="resetFilters()">
+          <i class="bi bi-x-circle me-1"></i> Đặt lại
+        </button>
+      }
+    </div>
+
+    <!-- Table -->
+    <div class="table-responsive">
+      <table class="catalog-table category-table">
+        <thead>
+          <tr>
+            <th style="width: 140px">MÃ DANH MỤC</th>
+            <th>TÊN DANH MỤC</th>
+            <th style="width: 160px">SỐ SẢN PHẨM</th>
+            <th style="width: 160px">TRẠNG THÁI</th>
+            <th style="width: 140px; text-align: center">THAO TÁC</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr>
+              <td colspan="5" class="text-center py-5 text-muted">Đang tải danh mục...</td>
+            </tr>
+          } @else if (items().length === 0) {
+            <tr>
+              <td colspan="5" class="text-center py-5 text-muted">
+                <i class="bi bi-folder-x fs-1 d-block mb-2 text-secondary"></i>
+                <span>Không tìm thấy danh mục nào phù hợp.</span>
+              </td>
+            </tr>
+          } @else {
+            @for (cat of items(); track cat.id) {
+              <tr>
+                <td>
+                  <span class="sku">#CAT-{{ formatCode(cat.id) }}</span>
+                </td>
+                <td>
+                  <strong class="fs-6">{{ cat.name }}</strong>
+                  <small class="text-muted">Phân loại sản phẩm thời trang</small>
+                </td>
+                <td>
+                  <span class="badge bg-light text-dark border px-2 py-1">
+                    <i class="bi bi-box me-1 text-primary"></i>
+                    {{ cat.productCount }} sản phẩm
+                  </span>
+                </td>
+                <td>
+                  <span
+                    class="status-pill"
+                    [class.status-active]="cat.status === 'VISIBLE'"
+                    [class.status-inactive]="cat.status !== 'VISIBLE'"
+                  >
+                    {{ cat.status === 'VISIBLE' ? 'Hiển thị' : 'Đang ẩn' }}
+                  </span>
+                </td>
+                <td class="action-cell text-center">
+                  @if (cat.status === 'VISIBLE') {
+                    <button type="button" title="Ẩn danh mục" (click)="toggleVisibility(cat)">
+                      <i class="bi bi-eye-slash text-warning"></i>
+                    </button>
+                  } @else {
+                    <button type="button" title="Hiện danh mục" (click)="toggleVisibility(cat)">
+                      <i class="bi bi-eye text-success"></i>
+                    </button>
+                  }
+                  <button type="button" title="Chỉnh sửa danh mục" (click)="openModal(cat)">
+                    <i class="bi bi-pencil-square text-primary"></i>
+                  </button>
+                  <button
+                    type="button"
+                    title="Xóa danh mục"
+                    [disabled]="cat.productCount > 0"
+                    (click)="remove(cat)"
+                  >
+                    <i class="bi bi-trash3 text-danger"></i>
+                  </button>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer & Pagination -->
+    <div class="catalog-footer">
+      <span>
+        Hiển thị <b>{{ items().length }}</b> trên tổng số <b>{{ totalItems() }}</b> danh mục
+      </span>
+      <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="load($event)" />
+    </div>
+  </section>
+</div>
+
+<!-- Modal Create / Edit Category -->
+@if (modalOpen()) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" (click)="modalOpen.set(false)">
+    <div class="modal-dialog modal-dialog-centered" (click)="$event.stopPropagation()">
+      <div class="modal-content border-0 shadow">
+        <form (ngSubmit)="save()">
+          <div class="modal-header border-bottom pb-3">
+            <h5 class="modal-title fw-bold">
+              <i
+                class="bi text-primary me-2"
+                [class.bi-pencil-square]="editingId()"
+                [class.bi-folder-plus]="!editingId()"
+              ></i>
+              {{ editingId() ? 'Chỉnh Sửa Danh Mục' : 'Thêm Danh Mục Mới' }}
+            </h5>
+            <button type="button" class="btn-close" (click)="modalOpen.set(false)"></button>
+          </div>
+          <div class="modal-body py-4">
+            @if (editingId()) {
+              <div class="mb-3">
+                <label class="form-label fw-semibold text-dark">Mã danh mục</label>
+                <input
+                  type="text"
+                  class="form-control bg-light"
+                  [value]="'#CAT-' + formatCode(editingId()!)"
+                  readonly
+                />
+              </div>
+            }
+            <div class="mb-3">
+              <label class="form-label fw-semibold text-dark"
+                >Tên danh mục <span class="text-danger">*</span></label
+              >
+              <input
+                type="text"
+                name="name"
+                class="form-control"
+                maxlength="100"
+                placeholder="Ví dụ: Áo sơ mi nam, Đầm dạ hội, Quần Jeans..."
+                [(ngModel)]="form.name"
+                required
+              />
+            </div>
+            <div>
+              <label class="form-label fw-semibold text-dark">Trạng thái hiển thị</label>
+              <select name="status" class="form-select" [(ngModel)]="form.status">
+                <option value="VISIBLE">Hiển thị (Khách hàng có thể thấy và mua hàng)</option>
+                <option value="HIDDEN">Đang ẩn (Tạm thời không hiển thị trên storefront)</option>
+              </select>
+              @if (editingId() && form.status === 'HIDDEN') {
+                <div class="alert alert-warning py-2 small mt-2 mb-0">
+                  <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                  <strong>Lưu ý:</strong> Chuyển sang "Đang ẩn" sẽ
+                  <strong>tự động ẩn tất cả sản phẩm</strong> thuộc danh mục này!
+                </div>
+              }
+            </div>
+          </div>
+          <div class="modal-footer border-top bg-light">
+            <button type="button" class="btn btn-secondary px-3" (click)="modalOpen.set(false)">
+              Hủy bỏ
+            </button>
+            <button type="submit" class="btn catalog-primary px-4">
+              <i class="bi bi-check2-circle me-1"></i>
+              {{ editingId() ? 'Cập nhật' : 'Lưu danh mục' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}

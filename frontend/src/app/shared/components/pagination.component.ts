@@ -5,12 +5,13 @@ import { Component, computed, input, output } from '@angular/core';
   standalone: true,
   template: `
     @if (totalPages() > 1) {
-      <nav aria-label="Phân trang">
-        <ul class="pagination pagination-sm justify-content-center mb-0 gap-1">
+      <nav class="home-pagination" aria-label="Phân trang">
+        <ul class="pagination justify-content-center">
           <li class="page-item" [class.disabled]="page() <= 1">
             <button
               type="button"
-              class="page-link rounded"
+              class="page-link"
+              aria-label="Trang trước"
               [disabled]="page() <= 1"
               (click)="goTo(page() - 1)"
             >
@@ -20,7 +21,7 @@ import { Component, computed, input, output } from '@angular/core';
 
           @for (p of pages(); track p) {
             <li class="page-item" [class.active]="p === page()">
-              <button type="button" class="page-link rounded" (click)="goTo(p)">
+              <button type="button" class="page-link" (click)="goTo(p)">
                 {{ p }}
               </button>
             </li>
@@ -29,7 +30,8 @@ import { Component, computed, input, output } from '@angular/core';
           <li class="page-item" [class.disabled]="page() >= totalPages()">
             <button
               type="button"
-              class="page-link rounded"
+              class="page-link"
+              aria-label="Trang sau"
               [disabled]="page() >= totalPages()"
               (click)="goTo(page() + 1)"
             >
@@ -49,11 +51,11 @@ export class PaginationComponent {
   readonly pages = computed(() => {
     const total = this.totalPages();
     const current = this.page();
-    const start = Math.max(1, current - 2);
-    const end = Math.min(total, start + 4);
     const list: number[] = [];
-    for (let i = start; i <= end; i++) {
-      list.push(i);
+    for (let i = 1; i <= total; i++) {
+      if (total <= 7 || (i >= current - 2 && i <= current + 2) || i === 1 || i === total) {
+        list.push(i);
+      }
     }
     return list;
   });

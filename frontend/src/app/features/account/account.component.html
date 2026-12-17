@@ -1,0 +1,344 @@
+<div class="container py-4 py-md-5 account-page">
+  <!-- Breadcrumb -->
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb fs-7 mb-0">
+      <li class="breadcrumb-item">
+        <a routerLink="/" class="text-decoration-none text-muted">Trang chủ</a>
+      </li>
+      <li class="breadcrumb-item">
+        <a routerLink="/account" class="text-decoration-none text-muted">Tài khoản</a>
+      </li>
+      <li class="breadcrumb-item active text-dark" aria-current="page">
+        {{ tab() === 'address' ? 'Sổ địa chỉ' : 'Thông tin cá nhân' }}
+      </li>
+    </ol>
+  </nav>
+
+  <div class="row g-4">
+    <aside class="col-lg-3"><app-account-menu [profile]="profile()" [active]="tab()" /></aside>
+    <section class="col-lg-9">
+      @if (loading()) {
+        <p role="status">Đang tải hồ sơ...</p>
+      } @else if (profile(); as p) {
+        @if (tab() === 'profile') {
+          <div class="row g-4 mb-4">
+            <div class="col-md-6">
+              <div class="acc-card">
+                <div class="acc-label mb-2">Đơn hàng đang xử lý</div>
+                <div class="d-flex justify-content-between align-items-center">
+                  <span class="acc-stat-num">{{ p.processingCount }}</span><a
+                    routerLink="/orders"
+                    class="acc-link"
+                    >Xem đơn hàng →</a
+                  >
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="acc-card">
+                <div class="acc-label mb-2">Sản phẩm yêu thích</div>
+                <div class="d-flex justify-content-between align-items-center">
+                  <span class="acc-stat-num">{{ p.wishlistCount }}</span><a
+                    routerLink="/wishlist"
+                    class="acc-link"
+                    >Xem tất cả →</a
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="row g-4">
+            <div class="col-md-7">
+              <div class="acc-card h-100">
+                <div class="acc-head">
+                  <h1 class="acc-title">Hồ sơ khách hàng</h1>
+                  <button class="btn btn-link acc-link p-0" (click)="editProfile(editor)">
+                    <i class="bi bi-pencil"></i> Chỉnh sửa
+                  </button>
+                </div>
+                <div class="acc-label">Họ và tên</div>
+                <div class="acc-value">{{ p.fullName || 'Chưa cập nhật' }}</div>
+                <div class="acc-label">Email đăng nhập</div>
+                <div class="acc-value">{{ p.email }}</div>
+                <div class="acc-label">Số điện thoại</div>
+                <div class="acc-value">{{ p.phoneNumber || 'Chưa cập nhật' }}</div>
+                <div class="acc-label">Ngày sinh</div>
+                <div class="acc-value">
+                  {{ (p.birthDate | date: 'dd/MM/yyyy') || 'Chưa cập nhật' }}
+                </div>
+                <div class="acc-label">Đăng nhập gần nhất</div>
+                <div class="acc-value mb-0 text-muted small">
+                  {{ (p.lastLoginAt | date: 'dd/MM/yyyy HH:mm') || 'Chưa có ghi nhận' }}
+                </div>
+              </div>
+            </div>
+            <div class="col-md-5">
+              <div class="acc-card h-100 d-flex flex-column">
+                <div class="acc-head">
+                  <h2 class="acc-title">Địa chỉ mặc định</h2>
+                  <a class="acc-link" routerLink="/account" [queryParams]="{ tab: 'address' }"
+                    >Sổ địa chỉ →</a
+                  >
+                </div>
+                @if (p.defaultAddress) {
+                  <div class="d-flex gap-2 mb-3">
+                    <i class="bi bi-geo-alt"></i>
+                    <div class="acc-value">
+                      {{ p.defaultAddress }}
+                      <div class="small text-muted mt-2">
+                        {{ p.addresses[0].recipientName }} · {{ p.addresses[0].recipientPhone }}
+                      </div>
+                    </div>
+                  </div>
+                } @else {
+                  <p class="acc-empty">Chưa có địa chỉ giao hàng mặc định nào.</p>
+                }
+                <a
+                  routerLink="/account"
+                  [queryParams]="{ tab: 'address' }"
+                  class="btn btn-outline-dark btn-sm rounded-0 w-100 mt-auto"
+                  ><i class="bi bi-plus-circle"></i> Thêm hoặc đổi địa chỉ</a
+                >
+              </div>
+            </div>
+          </div>
+          <dialog #editor class="acc-card" aria-labelledby="edit-title">
+            <div class="acc-head">
+              <h2 id="edit-title" class="acc-title">Cập nhật thông tin cá nhân</h2>
+              <button class="btn-close" aria-label="Đóng" (click)="editor.close()"></button>
+            </div>
+            @if (profileError()) {
+              <p class="alert alert-danger small" role="alert">{{ profileError() }}</p>
+            }
+            <form #pf="ngForm" (ngSubmit)="pf.valid && saveProfile(editor)">
+              <label class="acc-label" for="fullname">Họ và tên *</label
+              ><input
+                id="fullname"
+                class="form-control form-luxury mb-3"
+                name="fullName"
+                [(ngModel)]="profileForm.fullName"
+                required
+                minlength="2"
+                maxlength="100"
+              />
+              <label class="acc-label" for="phone">Số điện thoại *</label
+              ><input
+                id="phone"
+                class="form-control form-luxury"
+                name="phone"
+                type="tel"
+                [(ngModel)]="profileForm.phone"
+                required
+                pattern="0[35789][0-9]{8}"
+              />
+              <p class="small text-muted">Gồm 10 chữ số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.</p>
+              <label class="acc-label" for="birthday">Ngày sinh *</label
+              ><input
+                id="birthday"
+                class="form-control form-luxury"
+                name="birthDate"
+                type="date"
+                [(ngModel)]="profileForm.birthDate"
+                required
+              />
+              <p class="small text-muted">Khách hàng phải từ đủ 15 tuổi trở lên.</p>
+              <div class="d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary rounded-0"
+                  (click)="editor.close()"
+                >
+                  Đóng</button
+                ><button class="btn btn-luxury" [disabled]="pf.invalid || savingProfile()">
+                  Lưu thay đổi
+                </button>
+              </div>
+            </form>
+          </dialog>
+        } @else {
+          <div class="acc-card">
+            <div class="acc-head">
+              <div>
+                <h1 class="acc-title mb-1">Sổ địa chỉ giao hàng</h1>
+                <p class="acc-subtitle mb-0">
+                  Quản lý các địa chỉ nhận hàng của bạn để thanh toán nhanh chóng hơn.
+                </p>
+              </div>
+              <button
+                class="btn btn-luxury"
+                (click)="openAddAddress()"
+                [disabled]="addrModalOpen()"
+              >
+                <i class="bi bi-plus-lg"></i> Thêm địa chỉ mới
+              </button>
+            </div>
+            @if (addrModalOpen()) {
+              <form
+                class="p-3 bg-light border mb-4"
+                #af="ngForm"
+                (ngSubmit)="af.valid && saveAddress()"
+              >
+                <h2 class="h6 mb-3">
+                  {{
+                    editingAddrId() ? 'Chỉnh sửa địa chỉ giao hàng' : 'Thêm địa chỉ giao hàng mới'
+                  }}
+                </h2>
+                <div class="row g-3 mb-3">
+                  <label class="col-md-6"
+                    ><span class="acc-label">Họ và tên người nhận *</span
+                    ><input
+                      class="form-control form-luxury"
+                      name="recipientName"
+                      [(ngModel)]="addrForm.recipientName"
+                      required
+                  /></label>
+                  <label class="col-md-6"
+                    ><span class="acc-label">Số điện thoại nhận hàng *</span
+                    ><input
+                      class="form-control form-luxury"
+                      name="recipientPhone"
+                      type="tel"
+                      [(ngModel)]="addrForm.recipientPhone"
+                      required
+                  /></label>
+                  @if (!manual) {
+                    <label class="col-md-4"
+                      ><span class="acc-label">Tỉnh / Thành phố *</span
+                      ><input
+                        class="form-control form-luxury"
+                        name="province"
+                        list="province"
+                        [(ngModel)]="province"
+                        (ngModelChange)="district = ward = ''"
+                        required
+                        placeholder="Chọn hoặc nhập"
+                    /></label>
+                    <datalist id="province">
+                      @for (x of provinces; track $index) {
+                        <option [value]="x"></option>
+                      }
+                    </datalist>
+                    <label class="col-md-4"
+                      ><span class="acc-label">Quận / Huyện *</span
+                      ><input
+                        class="form-control form-luxury"
+                        name="district"
+                        list="district"
+                        [(ngModel)]="district"
+                        (ngModelChange)="ward = ''"
+                        required
+                        placeholder="Chọn hoặc nhập"
+                    /></label>
+                    <datalist id="district">
+                      @for (x of districts; track $index) {
+                        <option [value]="x.name"></option>
+                      }
+                    </datalist>
+                    <label class="col-md-4"
+                      ><span class="acc-label">Phường / Xã *</span
+                      ><input
+                        class="form-control form-luxury"
+                        name="ward"
+                        list="ward"
+                        [(ngModel)]="ward"
+                        required
+                        placeholder="Chọn hoặc nhập"
+                    /></label>
+                    <datalist id="ward">
+                      @for (x of wards; track $index) {
+                        <option [value]="x"></option>
+                      }
+                    </datalist>
+                  }
+                  <label class="col-12"
+                    ><span class="acc-label"
+                      >Địa chỉ chi tiết
+                      {{ manual ? '(địa chỉ đầy đủ)' : '(số nhà, tên đường, tòa nhà)' }} *</span
+                    ><input
+                      name="address"
+                      class="form-control form-luxury"
+                      [(ngModel)]="addrForm.address"
+                      required
+                      maxlength="255"
+                  /></label>
+                </div>
+                <label class="small mb-3"
+                  ><input
+                    type="checkbox"
+                    name="defaultAddress"
+                    [(ngModel)]="addrForm.defaultAddress"
+                  />
+                  Đặt làm địa chỉ nhận hàng mặc định</label
+                >
+                <div class="d-flex gap-2">
+                  <button class="btn btn-luxury" [disabled]="af.invalid || savingAddress()">
+                    {{ editingAddrId() ? 'Cập nhật địa chỉ' : 'Lưu địa chỉ' }}</button><button
+                    type="button"
+                    class="btn btn-outline-secondary rounded-0"
+                    (click)="addrModalOpen.set(false)"
+                  >
+                    Hủy
+                  </button>
+                </div>
+              </form>
+            }
+            @for (addr of p.addresses; track addr.id) {
+              <div
+                class="address-box d-flex flex-wrap justify-content-between gap-3 align-items-center"
+                [class.is-default]="addr.defaultAddress"
+              >
+                <div>
+                  @if (addr.defaultAddress) {
+                    <span class="badge-default">Địa chỉ mặc định</span>
+                  }
+                  <div class="fw-semibold my-2">
+                    <i class="bi bi-geo-alt me-2"></i>{{ addr.address }}
+                  </div>
+                  <div class="small text-muted">
+                    Người nhận: {{ addr.recipientName }} · SĐT: {{ addr.recipientPhone }}
+                  </div>
+                </div>
+                <div class="d-flex gap-2">
+                  <button
+                    class="btn btn-outline-secondary btn-sm rounded-0"
+                    aria-label="Chỉnh sửa địa chỉ"
+                    (click)="openEditAddress(addr)"
+                    [disabled]="addrModalOpen()"
+                  >
+                    <i class="bi bi-pencil"></i>
+                  </button>
+                  @if (!addr.defaultAddress) {
+                    <button
+                      class="btn btn-outline-dark btn-sm rounded-0"
+                      (click)="setDefault(addr.id)"
+                    >
+                      Đặt làm mặc định
+                    </button>
+                  }
+                  <button
+                    class="btn btn-outline-danger btn-sm rounded-0"
+                    aria-label="Xóa địa chỉ"
+                    (click)="deleteAddress(addr.id)"
+                  >
+                    <i class="bi bi-trash"></i>
+                  </button>
+                </div>
+              </div>
+            } @empty {
+              @if (!addrModalOpen()) {
+                <div class="text-center py-4">
+                  <p class="text-muted">Bạn chưa có địa chỉ giao hàng nào trong sổ địa chỉ.</p>
+                  <button class="btn btn-luxury" (click)="openAddAddress()">
+                    Thêm địa chỉ đầu tiên
+                  </button>
+                </div>
+              }
+            }
+          </div>
+        }
+      } @else {
+        <button class="btn btn-outline-dark" (click)="loadProfile()">Tải lại hồ sơ</button>
+      }
+    </section>
+  </div>
+</div>

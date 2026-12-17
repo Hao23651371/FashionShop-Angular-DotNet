@@ -1,0 +1,45 @@
+<div class="auth-slides" aria-hidden="true">
+  @for (image of images(); track image) {
+    <img
+      class="auth-slide"
+      [class.active]="slide() === $index"
+      [src]="image"
+      alt=""
+      [attr.loading]="$first ? 'eager' : 'lazy'"
+    />
+  }
+</div>
+<div class="auth-slides-overlay"></div>
+<div class="auth-editorial-content">
+  <div class="d-flex justify-content-between align-items-center">
+    <span class="pill-badge"
+      ><i class="bi bi-circle-fill text-danger me-1" style="font-size: 0.4rem"></i>
+      {{
+        registration()
+          ? 'ĐẶC QUYỀN HỘI VIÊN • MAISON PRIVILEGE'
+          : 'BỘ SƯU TẬP MỚI 2026 • STUDIO & ATELIER'
+      }}</span
+    >
+    <span class="pill-badge">LOOKBOOK Nº 04</span>
+  </div>
+  <div class="d-flex justify-content-between align-items-center">
+    <div class="auth-slide-dots">
+      @for (image of images(); track image) {
+        <button
+          type="button"
+          class="auth-slide-dot"
+          [class.active]="slide() === $index"
+          [attr.aria-pressed]="slide() === $index"
+          [attr.aria-label]="'Ảnh ' + ($index + 1)"
+          (click)="select($index)"
+        ></button>
+      }
+    </div>
+    <span
+      class="tracking-widest text-uppercase text-white-50 font-monospace"
+      style="font-size: 0.65rem"
+    >
+      HANOI ATELIER • EDITION 25.1
+    </span>
+  </div>
+</div>

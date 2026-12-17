@@ -8,40 +8,79 @@ import { AdminService } from './admin.service';
   selector: 'app-admin-settings',
   standalone: true,
   template: `
-    <div class="mb-4">
-      <h1 class="h4 fw-bold mb-1">Trợ giúp &amp; Thiết lập hệ thống</h1>
-      <small class="text-muted">Đồng bộ chỉ mục tìm kiếm ngữ nghĩa pgvector và hướng dẫn vận hành</small>
-    </div>
-
-    <div class="row g-4">
-      <div class="col-lg-6">
-        <div class="custom-card p-4">
-          <h2 class="h6 fw-bold mb-2">Đồng bộ chỉ mục Vector AI (pgvector + Ollama bge-m3)</h2>
-          <p class="small text-muted mb-3">
-            Tạo lại vector embedding (1024 chiều) cho toàn bộ sản phẩm đang hoạt động. Dùng khi thay đổi danh mục hoặc nạp dữ liệu mới.
-          </p>
-          <button type="button" class="btn btn-dark btn-sm" [disabled]="rebuilding()" (click)="rebuild()">
-            @if (rebuilding()) {
-              <span class="spinner-border spinner-border-sm me-2"></span>Đang đồng bộ vector...
-            } @else {
-              <i class="bi bi-arrow-repeat me-1"></i>Rebuild Vector Embeddings
-            }
-          </button>
-          @if (resultMsg()) {
-            <div class="alert alert-info small py-2 mt-3 mb-0">{{ resultMsg() }}</div>
-          }
-        </div>
+    <div class="dashboard-page">
+      <div class="dashboard-topbar">
+        <div class="dashboard-breadcrumb">HỆ THỐNG &gt; <span>TRỢ GIÚP &amp; THIẾT LẬP</span></div>
+        <h1 class="dashboard-title">Trợ giúp &amp; Thiết lập hệ thống</h1>
+        <p class="dashboard-subtitle">
+          Đồng bộ chỉ mục tìm kiếm ngữ nghĩa pgvector AI và tra cứu thông số vận hành hệ thống.
+        </p>
       </div>
 
-      <div class="col-lg-6">
-        <div class="custom-card p-4">
-          <h2 class="h6 fw-bold mb-2">Thông tin kiến trúc &amp; Tích hợp</h2>
-          <ul class="small text-muted mb-0">
-            <li>Frontend: Angular 21 + SSR (<code>http://localhost:4200</code>)</li>
-            <li>Backend: ASP.NET Core 10 Web API + PostgreSQL 17/pgvector (<code>http://localhost:5000</code>)</li>
-            <li>Xác thực: JWT Bearer (RAM) + Refresh Token Cookie HttpOnly (7 ngày tuyệt đối)</li>
-            <li>Tích hợp: n8n Daily Report PDF &amp; MCP Server (<code>X-Api-Key</code>)</li>
-          </ul>
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="atelier-card">
+            <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+              <div class="kpi-icon-badge kpi-icon-purple"><i class="bi bi-cpu-fill"></i></div>
+              <div>
+                <h2 class="h6 fw-bold mb-0">
+                  Đồng bộ chỉ mục Vector AI (pgvector + Ollama bge-m3)
+                </h2>
+                <small class="text-muted">Phục vụ tìm kiếm ngữ nghĩa cho Chatbot Stylist</small>
+              </div>
+            </div>
+            <p class="small text-muted mb-3">
+              Tạo lại vector embedding (1024 chiều) cho toàn bộ sản phẩm đang kinh doanh. Hãy chạy
+              lại sau khi thêm mới nhiều sản phẩm, đổi danh mục hoặc nạp dữ liệu mẫu.
+            </p>
+            <button
+              type="button"
+              class="btn-export-purple"
+              [disabled]="rebuilding()"
+              (click)="rebuild()"
+            >
+              @if (rebuilding()) {
+                <span class="spinner-border spinner-border-sm"></span>
+                <span>Đang đồng bộ vector...</span>
+              } @else {
+                <i class="bi bi-arrow-repeat"></i>
+                <span>Rebuild Vector Embeddings</span>
+              }
+            </button>
+            @if (resultMsg()) {
+              <div class="alert alert-info small py-2 mt-3 mb-0">{{ resultMsg() }}</div>
+            }
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="atelier-card">
+            <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+              <div class="kpi-icon-badge kpi-icon-cyan"><i class="bi bi-info-circle-fill"></i></div>
+              <div>
+                <h2 class="h6 fw-bold mb-0">Thông tin kiến trúc &amp; Tích hợp</h2>
+                <small class="text-muted">Cấu hình chuẩn FashionShop Angular + .NET 10</small>
+              </div>
+            </div>
+            <ul class="small text-muted mb-0 d-flex flex-column gap-2 ps-3">
+              <li>
+                Frontend: <strong>Angular 21 + SSR</strong> (<code>http://localhost:4200</code>)
+              </li>
+              <li>
+                Backend:
+                <strong>ASP.NET Core 10 Web API + PostgreSQL 17 / pgvector</strong>
+                (<code>http://localhost:5000</code>)
+              </li>
+              <li>
+                Xác thực: <strong>JWT Bearer (RAM)</strong> +
+                <strong>Refresh Token Cookie HttpOnly</strong> (7 ngày tuyệt đối)
+              </li>
+              <li>
+                Tích hợp tự động hóa: <strong>n8n Daily Report PDF</strong> &amp;
+                <strong>MCP Server</strong> (<code>X-Api-Key</code>)
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -65,7 +104,9 @@ export class AdminSettingsComponent {
       },
       error: (err: HttpErrorResponse) => {
         this.rebuilding.set(false);
-        this.toast.error((err.error as ApiErrorResponse)?.message || 'Ollama không sẵn sàng hoặc lỗi đồng bộ.');
+        this.toast.error(
+          (err.error as ApiErrorResponse)?.message || 'Ollama không sẵn sàng hoặc lỗi đồng bộ.',
+        );
       },
     });
   }

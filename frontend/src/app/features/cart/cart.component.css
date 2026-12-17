@@ -1,0 +1,9 @@
+.qty-btn:disabled,
+.cart-remove:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cart-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,77 @@
+<div class="container py-4">
+  <div id="customer-content" class="checkout-page pg-page">
+    <div class="pg-sandbox">
+      <i class="bi bi-exclamation-triangle"></i>
+      <b>MÔI TRƯỜNG THỬ NGHIỆM (SANDBOX)</b> – Trang giả lập cho đồ án, không có giao dịch hay trừ
+      tiền thật.
+    </div>
+    @if (loading()) {
+      <p role="status">Đang tải phiên thanh toán…</p>
+    }
+    @if (session(); as order) {
+      <div class="pg-box">
+        <p class="pg-eyebrow">E-wallet simulation</p>
+        <h1 class="pg-title">Thanh toán bằng ví điện tử</h1>
+
+        <div class="pg-wallets" id="pgWallets">
+          @for (name of wallets; track name) {
+            <button
+              type="button"
+              class="pg-wallet"
+              [class.active]="wallet() === name"
+              [attr.aria-pressed]="wallet() === name"
+              (click)="wallet.set(name)"
+            >
+              {{ name }}
+            </button>
+          }
+        </div>
+        <div class="pg-hint">
+          Chọn ví để giả lập – mở app <b>{{ wallet() }}</b> và quét mã bên dưới
+        </div>
+        <div class="pg-code">
+          Mã đơn: <b>{{ order.orderCode }}</b>
+        </div>
+        <div class="pg-amount">{{ order.totalAmount | number: '1.0-0' }} ₫</div>
+        <div id="pgQr" class="pg-qr-box">
+          <svg viewBox="0 0 25 25" shape-rendering="crispEdges" aria-hidden="true">
+            <path [attr.d]="qrPath()" />
+            @for (pos of ['0 0', '18 0', '0 18']; track pos) {
+              <g [attr.transform]="'translate(' + pos + ')'">
+                <rect width="7" height="7" />
+                <rect x="1" y="1" width="5" height="5" fill="white" />
+                <rect x="2" y="2" width="3" height="3" />
+              </g>
+            }
+          </svg>
+        </div>
+        <div class="pg-hint">
+          Mã QR mô phỏng – không quét được thật. Bấm nút bên dưới để giả lập kết quả.
+        </div>
+
+        <div class="pg-timer">
+          Đơn hết hạn sau <b>{{ formatSeconds(remainingSeconds()) }}</b>
+          <div class="pg-hint">
+            (Thời gian chờ: {{ order.expireMinutes }} phút, quá hạn đơn sẽ tự hủy)
+          </div>
+        </div>
+        <div class="pg-actions">
+          <button
+            class="btn checkout-submit-btn"
+            [disabled]="processing()"
+            (click)="confirmSuccess()"
+          >
+            <i class="bi bi-check-circle"></i> Giả lập: Thanh toán thành công
+          </button>
+
+          <button class="btn btn-outline-danger" [disabled]="processing()" (click)="confirmFail()">
+            <i class="bi bi-x-circle"></i> Giả lập: Thanh toán thất bại
+          </button>
+        </div>
+        <a class="pg-back" [routerLink]="['/orders', order.orderId]">
+          <i class="bi bi-arrow-left"></i> Thanh toán sau (xem đơn hàng)
+        </a>
+      </div>
+    }
+  </div>
+</div>

@@ -1,0 +1,209 @@
+<div class="order-page">
+  <div class="order-hero d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <div>
+      <div class="eyebrow"><i class="bi bi-bag-check-fill"></i> ĐƠN HÀNG &amp; VẬN HÀNH</div>
+      <h1>Quản lý đơn hàng</h1>
+      <p>Theo dõi, lọc và cập nhật trạng thái đơn hàng trên toàn hệ thống.</p>
+    </div>
+    <div class="order-actions d-flex gap-2">
+      <button type="button" class="btn order-secondary-btn" (click)="reset()">
+        <i class="bi bi-arrow-counterclockwise"></i> Đặt lại bộ lọc
+      </button>
+    </div>
+  </div>
+
+  <!-- 4 Status KPI Cards (clickable quick filter) -->
+  <div class="order-stats row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="stat-card" style="cursor: pointer" (click)="quickFilterStatus('AWAITING')">
+        <div class="stat-heading">
+          <span>Chờ xử lý</span>
+          <i class="bi bi-hourglass-split" style="color: #b45309; background: #fef3c7"></i>
+        </div>
+        <div class="stat-value">
+          {{ (counts()['pending'] || 0) + (counts()['confirmed'] || 0) }}
+        </div>
+        <div class="stat-note">
+          Chờ duyệt ({{ counts()['pending'] || 0 }}) • Đã duyệt ({{ counts()['confirmed'] || 0 }})
+        </div>
+        <div class="stat-line amber"></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="stat-card" style="cursor: pointer" (click)="quickFilterStatus('SHIPPING')">
+        <div class="stat-heading">
+          <span>Đang giao</span>
+          <i class="bi bi-truck" style="color: #5146e5; background: #e7e5ff"></i>
+        </div>
+        <div class="stat-value">{{ counts()['shipping'] || 0 }}</div>
+        <div class="stat-note">Đang vận chuyển đến khách</div>
+        <div class="stat-line indigo"></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="stat-card" style="cursor: pointer" (click)="quickFilterStatus('COMPLETED')">
+        <div class="stat-heading">
+          <span>Hoàn thành</span>
+          <i class="bi bi-check-circle" style="color: #087f75; background: #b7f5eb"></i>
+        </div>
+        <div class="stat-value">{{ counts()['completed'] || 0 }}</div>
+        <div class="stat-note">Giao thành công &amp; chốt doanh thu</div>
+        <div class="stat-line teal"></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="stat-card" style="cursor: pointer" (click)="quickFilterStatus('CANCELLED')">
+        <div class="stat-heading">
+          <span>Đã hủy</span>
+          <i class="bi bi-x-circle" style="color: #647086; background: #e8eaf0"></i>
+        </div>
+        <div class="stat-value">{{ counts()['cancelled'] || 0 }}</div>
+        <div class="stat-note">Đơn hủy / hoàn tồn kho</div>
+        <div class="stat-line slate"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="order-panel order-filters p-3 mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Tìm kiếm</label>
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          [(ngModel)]="q"
+          (keyup.enter)="load()"
+          placeholder="Mã đơn, tên khách, SĐT..."
+        />
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Trạng thái</label>
+        <select class="form-select form-select-sm" [(ngModel)]="status" (ngModelChange)="load()">
+          <option value="">Tất cả trạng thái</option>
+          <option value="AWAITING">Chờ xử lý</option>
+          <option value="PENDING">Chờ xác nhận</option>
+          <option value="CONFIRMED">Đã xác nhận</option>
+          <option value="SHIPPING">Đang giao</option>
+          <option value="COMPLETED">Hoàn thành</option>
+          <option value="CANCELLED">Đã hủy</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Thanh toán</label>
+        <select class="form-select form-select-sm" [(ngModel)]="payment" (ngModelChange)="load()">
+          <option value="">Mọi thanh toán</option>
+          <option value="COD">COD</option>
+          <option value="BANK_TRANSFER">Chuyển khoản</option>
+          <option value="E_WALLET">Ví điện tử</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Từ ngày</label>
+        <input
+          type="date"
+          class="form-control form-control-sm"
+          [(ngModel)]="from"
+          (ngModelChange)="load()"
+        />
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label">Đến ngày</label>
+        <input
+          type="date"
+          class="form-control form-control-sm"
+          [(ngModel)]="to"
+          (ngModelChange)="load()"
+        />
+      </div>
+      <div class="col-md-1">
+        <button type="button" class="btn order-primary-btn btn-sm w-100 py-2" (click)="load()">
+          Lọc
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Orders Table -->
+  <div class="order-panel overflow-hidden">
+    <div class="table-responsive">
+      <table class="order-table align-middle">
+        <thead>
+          <tr>
+            <th>Mã đơn</th>
+            <th>Khách hàng</th>
+            <th>Ngày tạo</th>
+            <th>Thanh toán</th>
+            <th class="text-end">Tổng tiền</th>
+            <th class="text-center">Trạng thái</th>
+            <th class="text-end">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading()) {
+            <tr>
+              <td colspan="7" class="text-center py-5 text-muted">
+                Đang tải danh sách đơn hàng...
+              </td>
+            </tr>
+          } @else if (orders().length === 0) {
+            <tr>
+              <td colspan="7" class="empty-state">
+                <i class="bi bi-inbox"></i>
+                <div>Không tìm thấy đơn hàng nào khớp bộ lọc.</div>
+              </td>
+            </tr>
+          } @else {
+            @for (o of orders(); track o.id) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/admin/orders', o.id]" class="order-code font-monospace">{{
+                    o.orderCode
+                  }}</a>
+                  <div class="order-sub">#{{ o.id }}</div>
+                </td>
+                <td>
+                  <div class="fw-semibold text-dark">{{ o.recipientName }}</div>
+                  <div class="order-sub">{{ o.recipientPhone }}</div>
+                </td>
+                <td class="text-nowrap">{{ o.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>
+                  <span class="pay-pill">{{ o.paymentMethod }}</span>
+                  <div
+                    class="order-sub fw-semibold"
+                    [class.text-success]="o.paymentStatus === 'PAID'"
+                    [class.text-danger]="o.paymentStatus === 'FAILED'"
+                  >
+                    {{
+                      o.paymentStatus === 'PAID'
+                        ? 'Đã thanh toán'
+                        : o.paymentStatus === 'FAILED'
+                          ? 'Thất bại'
+                          : 'Chưa thanh toán'
+                    }}
+                  </div>
+                </td>
+                <td class="text-end fw-bold text-dark">{{ o.totalAmount | number: '1.0-0' }} ₫</td>
+                <td class="text-center"><app-order-status-badge [status]="o.status" /></td>
+                <td class="text-end action-cell">
+                  <a
+                    [routerLink]="['/admin/orders', o.id]"
+                    class="btn-icon text-decoration-none"
+                    title="Xem &amp; xử lý đơn hàng"
+                  >
+                    <i class="bi bi-eye"></i>
+                  </a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="order-footer">
+      <span
+        >Hiển thị <strong>{{ orders().length }}</strong> đơn hàng</span
+      >
+    </div>
+  </div>
+</div>

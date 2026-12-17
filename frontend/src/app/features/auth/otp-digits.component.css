@@ -1,0 +1,32 @@
+.otp-box-input {
+  width: 100%;
+  height: 56px;
+  border-radius: 10px;
+  border: 1px solid #ebdcd0;
+  background-color: #fcf9f5;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #111111;
+  outline: none;
+  transition: all 0.2s ease;
+}
+.otp-box-input:focus {
+  border-color: #111111;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(17, 17, 17, 0.08);
+}
+.otp-box-input.is-invalid {
+  border-color: #dc3545 !important;
+  background-color: #fff5f5 !important;
+  color: #dc3545 !important;
+}
+.otp-box-input.is-valid {
+  border-color: #198754;
+  background-color: #f0fbf4;
+  color: #198754;
+}
+input {
+  min-width: 0;
+  padding: 0;
+}

@@ -1,0 +1,204 @@
+<div class="order-page">
+  <div class="mb-3">
+    <a routerLink="/admin/orders" class="text-decoration-none text-muted small fw-semibold">
+      <i class="bi bi-arrow-left me-1"></i>Quay lại danh sách đơn hàng
+    </a>
+  </div>
+
+  @if (data(); as d) {
+    <!-- Header Panel -->
+    <div class="order-panel p-4 mb-4">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
+        <div>
+          <div class="eyebrow"><i class="bi bi-receipt"></i> CHI TIẾT ĐƠN HÀNG</div>
+          <h1 class="h3 fw-bold mt-1 mb-1">Đơn hàng #{{ d.order.orderCode }}</h1>
+          <div class="small text-muted">
+            Đặt lúc <strong>{{ d.order.createdAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
+            @if (d.customerEmail) {
+              • Tài khoản: <strong>{{ d.customerEmail }}</strong>
+            }
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <app-order-status-badge [status]="d.order.status" />
+          <span
+            class="badge rounded-pill px-3 py-2"
+            [class.bg-success-subtle]="d.order.paymentStatus === 'PAID'"
+            [class.text-success]="d.order.paymentStatus === 'PAID'"
+            [class.bg-warning-subtle]="d.order.paymentStatus !== 'PAID'"
+            [class.text-warning-emphasis]="d.order.paymentStatus !== 'PAID'"
+          >
+            {{ d.order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán' }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2-Column Layout: Left Items & Totals, Right Customer Info & Processing Actions -->
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <div class="order-panel p-4">
+          <h2 class="h6 fw-bold mb-3">
+            <i class="bi bi-bag text-primary me-2"></i>Sản phẩm trong đơn ({{
+              d.order.items?.length || 0
+            }})
+          </h2>
+          <div class="table-responsive">
+            <table class="order-table align-middle">
+              <thead>
+                <tr>
+                  <th>Sản phẩm</th>
+                  <th>Phân loại</th>
+                  <th class="text-end">Đơn giá</th>
+                  <th class="text-center">SL</th>
+                  <th class="text-end">Thành tiền</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of d.order.items; track item.id) {
+                  <tr>
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        @if (item.imageUrl) {
+                          <img
+                            [src]="item.imageUrl"
+                            [alt]="item.productName"
+                            class="rounded object-fit-cover border"
+                            style="width: 46px; height: 56px"
+                          />
+                        }
+                        <div class="fw-semibold text-dark">{{ item.productName }}</div>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="pay-pill">{{ item.color }} · Size {{ item.size }}</span>
+                    </td>
+                    <td class="text-end">{{ item.unitPrice | number: '1.0-0' }} ₫</td>
+                    <td class="text-center fw-bold">×{{ item.quantity }}</td>
+                    <td class="text-end fw-bold text-dark">
+                      {{ item.lineSubtotal | number: '1.0-0' }} ₫
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mt-4 pt-3 border-top ms-auto" style="max-width: 340px">
+            <div class="d-flex justify-content-between small text-muted mb-2">
+              <span>Tạm tính</span>
+              <span>{{ d.order.subtotal | number: '1.0-0' }} ₫</span>
+            </div>
+            <div class="d-flex justify-content-between small text-muted mb-2">
+              <span>Phí vận chuyển</span>
+              <span>{{ d.order.shippingFee | number: '1.0-0' }} ₫</span>
+            </div>
+            <div class="d-flex justify-content-between small text-success mb-2">
+              <span
+                >Giảm giá
+                @if (d.order.couponCode) {
+                  ({{ d.order.couponCode }})
+                }
+              </span>
+              <span>− {{ d.order.discountAmount | number: '1.0-0' }} ₫</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
+              <span class="fw-bold">Tổng thanh toán</span>
+              <span class="h5 fw-bold text-danger mb-0"
+                >{{ d.order.totalAmount | number: '1.0-0' }} ₫</span
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-lg-4 d-flex flex-column gap-3">
+        <!-- Processing Actions Card -->
+        <div class="order-panel p-4">
+          <h2 class="h6 fw-bold mb-3">
+            <i class="bi bi-sliders text-primary me-2"></i>Xử lý đơn hàng
+          </h2>
+          <div class="d-grid gap-2">
+            @if (d.actions?.canConfirm) {
+              <button
+                type="button"
+                class="btn order-primary-btn"
+                (click)="updateStatus('CONFIRMED')"
+              >
+                <i class="bi bi-check2-circle me-1"></i> Xác nhận đơn hàng
+              </button>
+            }
+            @if (d.actions?.canShip) {
+              <button
+                type="button"
+                class="btn btn-info text-white fw-semibold"
+                (click)="updateStatus('SHIPPING')"
+              >
+                <i class="bi bi-truck me-1"></i> Chuyển sang Đang giao
+              </button>
+            }
+            @if (d.actions?.canComplete) {
+              <button
+                type="button"
+                class="btn btn-success fw-semibold"
+                (click)="updateStatus('COMPLETED')"
+              >
+                <i class="bi bi-check-all me-1"></i> Đánh dấu Hoàn thành
+              </button>
+            }
+            @if (d.actions?.canMarkBankPaid) {
+              <button
+                type="button"
+                class="btn btn-outline-success fw-semibold"
+                (click)="markBankPaid()"
+              >
+                <i class="bi bi-bank me-1"></i> Xác nhận đã nhận chuyển khoản
+              </button>
+            }
+            @if (d.actions?.canMarkCodPaid) {
+              <button
+                type="button"
+                class="btn btn-outline-success fw-semibold"
+                (click)="markCodPaid()"
+              >
+                <i class="bi bi-cash-coin me-1"></i> Xác nhận đã thu tiền COD
+              </button>
+            }
+            @if (d.actions?.canCancel) {
+              <button
+                type="button"
+                class="btn btn-outline-danger fw-semibold"
+                (click)="cancelOrder()"
+              >
+                <i class="bi bi-x-circle me-1"></i> Hủy đơn hàng
+              </button>
+            }
+          </div>
+          @if (d.order.cancelReason) {
+            <div class="alert alert-danger py-2 small mt-3 mb-0">
+              <strong>Lý do hủy:</strong> {{ d.order.cancelReason }}
+            </div>
+          }
+        </div>
+
+        <!-- Customer & Shipping Card -->
+        <div class="order-panel p-4 small">
+          <h2 class="h6 fw-bold mb-3">
+            <i class="bi bi-geo-alt text-primary me-2"></i>Thông tin giao hàng
+          </h2>
+          <div class="mb-2"><strong>Người nhận:</strong> {{ d.order.recipientName }}</div>
+          <div class="mb-2"><strong>Số điện thoại:</strong> {{ d.order.recipientPhone }}</div>
+          <div class="mb-2"><strong>Địa chỉ:</strong> {{ d.order.shippingAddress }}</div>
+          <div class="mb-2">
+            <strong>Phương thức:</strong> <span class="pay-pill">{{ d.order.paymentMethod }}</span>
+          </div>
+          @if (d.order.note) {
+            <div class="mt-2 p-2 rounded bg-light border">
+              <strong>Ghi chú:</strong> {{ d.order.note }}
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

@@ -1,0 +1,452 @@
+<div class="container py-4">
+  <div id="customer-content" class="checkout-page">
+    <div class="checkout-header">
+      <p class="checkout-eyebrow">Secure checkout</p>
+      <h1 class="checkout-title">Thanh toán</h1>
+      <p class="checkout-sub">Hoàn tất đơn hàng trong vài bước.</p>
+    </div>
+    @if (loading()) {
+      <p role="status">Đang tải đơn hàng…</p>
+    }
+    @if (preview(); as p) {
+      <div class="row g-4">
+        <!-- Form -->
+        <div class="col-lg-7">
+          <form class="checkout-form" (ngSubmit)="placeOrder()">
+            <fieldset [disabled]="placing()">
+              <section class="checkout-block">
+                <h2><span class="step">1</span> Thông tin giao hàng</h2>
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label" for="recipientName">Họ và tên *</label>
+                    <input
+                      type="text"
+                      class="form-control"
+                      id="recipientName"
+                      name="recipientName"
+                      [(ngModel)]="recipientName"
+                      required
+                      maxlength="100"
+                      placeholder="Nguyễn Văn A"
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="recipientPhone">Số điện thoại *</label>
+                    <input
+                      type="tel"
+                      class="form-control"
+                      id="recipientPhone"
+                      name="recipientPhone"
+                      [(ngModel)]="recipientPhone"
+                      required
+                      maxlength="15"
+                      placeholder="0901234567"
+                    />
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label">Địa chỉ nhận hàng *</label>
+
+                    <div class="addr-options">
+                      @for (addr of p.addresses; track addr.id) {
+                        <label class="addr-option"
+                          ><input
+                            type="radio"
+                            name="addressOption"
+                            [value]="addr.id"
+                            [checked]="selectedAddressId() === addr.id"
+                            (change)="selectSavedAddress(addr.id)"
+                          />
+                          <span class="addr-card">
+                            <i class="bi bi-geo-alt"></i>
+                            <span class="addr-text">
+                              <span>{{ addr.address }}</span>
+                              @if (addr.defaultAddress) {
+                                <em class="addr-badge">Mặc định</em>
+                              }
+                            </span>
+                          </span>
+                        </label>
+                      }
+                      <label class="addr-option">
+                        <input
+                          type="radio"
+                          name="addressOption"
+                          value="new"
+                          id="addrNewRadio"
+                          [checked]="selectedAddressId() === null"
+                          (change)="selectedAddressId.set(null)"
+                        />
+                        <span class="addr-card">
+                          <i class="bi bi-plus-circle"></i>
+                          <span class="addr-text"
+                            ><span>Giao đến địa chỉ khác (nhập địa chỉ mới)</span></span
+                          >
+                        </span>
+                      </label>
+                    </div>
+
+                    @if (selectedAddressId() === null) {
+                      <div class="addr-new-box">
+                        <textarea
+                          class="form-control"
+                          name="newAddress"
+                          [(ngModel)]="newAddress"
+                          id="newAddressInput"
+                          rows="2"
+                          maxlength="255"
+                          placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"
+                        ></textarea>
+                        <div class="form-check mt-2">
+                          <input
+                            class="form-check-input"
+                            type="checkbox"
+                            name="saveAsDefault"
+                            [(ngModel)]="saveAsDefault"
+                            id="saveAsDefault"
+                          />
+                          <label class="form-check-label" for="saveAsDefault">
+                            Đặt làm địa chỉ mặc định
+                          </label>
+                        </div>
+                        <small class="text-muted d-block mt-1"
+                          >Địa chỉ mới sẽ được lưu vào tài khoản của bạn khi đặt hàng.</small
+                        >
+                      </div>
+                    }
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label" for="note">Ghi chú đơn hàng</label>
+                    <input
+                      type="text"
+                      class="form-control"
+                      id="note"
+                      name="note"
+                      [(ngModel)]="note"
+                      maxlength="255"
+                      placeholder="Giao giờ hành chính, gọi trước khi giao..."
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section class="checkout-block">
+                <h2><span class="step">2</span> Phương thức thanh toán</h2>
+                <div class="pay-options">
+                  <label class="pay-option">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      [(ngModel)]="paymentMethod"
+                      value="COD"
+                    />
+                    <span class="pay-card">
+                      <i class="bi bi-cash-coin"></i>
+                      <span>
+                        <strong>COD</strong>
+                        <small>Thanh toán khi nhận hàng</small>
+                      </span>
+                    </span>
+                  </label>
+                  <label class="pay-option">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      [(ngModel)]="paymentMethod"
+                      value="BANK_TRANSFER"
+                    />
+                    <span class="pay-card">
+                      <i class="bi bi-bank"></i>
+                      <span>
+                        <strong>Chuyển khoản</strong>
+                        <small>Chuyển khoản ngân hàng</small>
+                      </span>
+                    </span>
+                  </label>
+                  <label class="pay-option">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      [(ngModel)]="paymentMethod"
+                      value="E_WALLET"
+                    />
+                    <span class="pay-card">
+                      <i class="bi bi-wallet2"></i>
+                      <span>
+                        <strong>Ví điện tử</strong>
+                        <small>MoMo / ZaloPay / ShopeePay</small>
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
+                @if (paymentMethod === 'BANK_TRANSFER' && p.bankInfo) {
+                  <div class="bank-transfer-box is-visible">
+                    <div class="bank-transfer-header">
+                      <i class="bi bi-qr-code-scan"></i>
+                      <div>
+                        <strong>Quét mã QR để chuyển khoản</strong>
+                        <small
+                          >Mở app ngân hàng, quét mã. Số tiền và nội dung đã được điền sẵn.</small
+                        >
+                      </div>
+                    </div>
+                    <div class="bank-transfer-body">
+                      <div class="bank-qr-wrap">
+                        @if (bankQrUrl() && !qrLoadError()) {
+                          <img
+                            class="bank-qr-img"
+                            alt="Mã QR chuyển khoản"
+                            [src]="bankQrUrl()"
+                            (error)="qrLoadError.set(true)"
+                          />
+                        } @else {
+                          <p class="bank-qr-hint">
+                            Không tải được mã QR (cần kết nối Internet). Vui lòng chuyển khoản theo
+                            thông tin bên cạnh.
+                          </p>
+                        }
+                        <p class="bank-qr-hint">Mã QR VietQR – dùng được với mọi app ngân hàng</p>
+                      </div>
+                      <div class="bank-info-list">
+                        <div class="bank-info-row">
+                          <span class="bank-info-label">Ngân hàng</span>
+
+                          <span class="bank-info-value">{{ p.bankInfo.bankName }}</span>
+                        </div>
+                        <div class="bank-info-row">
+                          <span class="bank-info-label">Số tài khoản</span>
+                          <span class="bank-info-value">
+                            <span class="bank-stk">{{ p.bankInfo.bankAccount }}</span><button
+                              type="button"
+                              class="btn-copy-stk"
+                              title="Sao chép"
+                              (click)="copyBankAccount(p.bankInfo.bankAccount)"
+                            >
+                              <i
+                                class="bi"
+                                [class.bi-clipboard]="!stkCopied()"
+                                [class.bi-check2]="stkCopied()"
+                              ></i>
+                            </button>
+                          </span>
+                        </div>
+                        <div class="bank-info-row">
+                          <span class="bank-info-label">Chủ tài khoản</span>
+
+                          <span class="bank-info-value">{{ p.bankInfo.bankHolder }}</span>
+                        </div>
+                        <div class="bank-info-row">
+                          <span class="bank-info-label">Số tiền</span>
+                          <span class="bank-info-value bank-amount" id="bankAmount"
+                            >{{ totalAmount() | number: '1.0-0' }} ₫</span
+                          >
+                        </div>
+                        <div class="bank-info-row">
+                          <span class="bank-info-label">Nội dung</span>
+
+                          <span class="bank-info-value">{{ p.bankInfo.bankMemo }}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="bank-transfer-note">
+                      <i class="bi bi-info-circle"></i>
+                      <span
+                        >Sau khi bấm <b>Đặt hàng</b>, đơn sẽ ở trạng thái chờ thanh toán. Shop sẽ
+                        xác nhận khi nhận được tiền.</span
+                      >
+                    </div>
+                  </div>
+                }
+              </section>
+
+              <section class="checkout-block">
+                <h2><span class="step">3</span> Mã giảm giá</h2>
+                <div class="coupon-row">
+                  <input
+                    type="text"
+                    class="form-control"
+                    name="couponCode"
+                    id="couponInput"
+                    maxlength="50"
+                    [disabled]="applyingCoupon()"
+                    (ngModelChange)="onCodeEdit($event)"
+                    [ngModel]="couponCode"
+                    (keydown.enter)="$event.preventDefault(); applyCouponCode(couponCode)"
+                    placeholder="Nhập hoặc chọn mã khuyến mãi"
+                    autocomplete="off"
+                  />
+
+                  <button
+                    type="button"
+                    class="btn coupon-apply-btn"
+                    [disabled]="applyingCoupon()"
+                    (click)="applyCouponCode(couponCode)"
+                  >
+                    Áp dụng
+                  </button>
+                </div>
+                <p class="coupon-hint" role="status" [class.is-error]="couponError()">
+                  {{ couponMessage() }}
+                </p>
+                <div class="coupon-picker" [class.is-open]="couponPickerOpen()">
+                  @if (p.availableCoupons.length) {
+                    <button
+                      type="button"
+                      class="coupon-toggle"
+                      [attr.aria-expanded]="couponPickerOpen()"
+                      aria-controls="couponList"
+                      (click)="couponPickerOpen.set(!couponPickerOpen())"
+                    >
+                      <span
+                        ><i class="bi bi-ticket-perforated"></i> Chọn mã giảm giá
+                        <em class="coupon-count">{{ p.availableCoupons.length }} mã</em></span
+                      >
+                      <i class="bi bi-chevron-down coupon-arrow"></i>
+                    </button>
+                    <div class="coupon-list" id="couponList">
+                      @for (c of p.availableCoupons; track c.id) {
+                        <button
+                          type="button"
+                          class="coupon-chip"
+                          [class.is-selected]="appliedCouponCode() === c.code"
+                          [disabled]="!c.eligible || applyingCoupon()"
+                          (click)="pickCoupon(c)"
+                        >
+                          <span class="coupon-chip-code">{{ c.code }}</span>
+                          <span class="coupon-chip-desc">
+                            @switch (c.discountType) {
+                              @case ('FREESHIP') {
+                                Miễn phí vận chuyển
+                              }
+                              @case ('PERCENT') {
+                                Giảm {{ c.discountValue }}%
+                              }
+                              @default {
+                                Giảm {{ c.discountValue | number }} ₫
+                              }
+                            }
+                            @if (c.maxDiscount) {
+                              · Tối đa {{ c.maxDiscount | number }} ₫
+                            }
+                            @if (c.minOrderValue) {
+                              · Đơn từ {{ c.minOrderValue | number }} ₫
+                            }
+                            @if (c.applicableCategoryName) {
+                              · {{ c.applicableCategoryName }}
+                            }
+                          </span>
+                          <span class="coupon-chip-meta">
+                            @if (c.eligible) {
+                              HSD {{ c.endDate | date: 'dd/MM/yyyy' }}
+                            } @else {
+                              <span class="coupon-chip-reason">{{ c.ineligibleReason }}</span>
+                            }
+                          </span>
+                        </button>
+                      }
+                    </div>
+                  }
+                  @if (appliedCouponCode(); as code) {
+                    <div class="coupon-selected">
+                      <span>{{ code }} · Giảm {{ discountAmount() | number }} ₫</span>
+                      <button
+                        type="button"
+                        class="coupon-remove-btn"
+                        [disabled]="applyingCoupon()"
+                        (click)="clearCoupon()"
+                      >
+                        Bỏ chọn mã
+                      </button>
+                    </div>
+                  }
+                </div>
+              </section>
+              <div
+                class="checkout-actions d-flex flex-wrap gap-2 justify-content-between align-items-center"
+              >
+                @if (p.buyNow) {
+                  <a
+                    [routerLink]="p.buyNowProductId ? ['/shop', p.buyNowProductId] : ['/shop']"
+                    class="checkout-back"
+                    ><i class="bi bi-arrow-left"></i> Quay lại sản phẩm</a
+                  >
+                } @else {
+                  <a routerLink="/cart" class="checkout-back"
+                    ><i class="bi bi-arrow-left"></i> Quay lại giỏ hàng</a
+                  >
+                }
+                <button
+                  type="submit"
+                  class="btn checkout-submit-btn"
+                  [disabled]="applyingCoupon() || placing() || !p.items.length"
+                >
+                  {{ placing() ? 'Đang đặt hàng…' : 'Đặt hàng' }} <i class="bi bi-check2"></i>
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </div>
+
+        <!-- Order summary -->
+        <div class="col-lg-5">
+          <aside class="checkout-summary">
+            <h2>
+              Đơn hàng của bạn
+              @if (p.buyNow) {
+                <span class="badge bg-dark rounded-0">Mua ngay</span>
+              }
+            </h2>
+
+            <div class="summary-items">
+              @for (item of p.items; track item.variantId) {
+                <div class="summary-item">
+                  <div class="sum-thumb">
+                    @if (item.imageUrl) {
+                      <img
+                        [src]="item.imageUrl"
+                        [alt]="item.productName"
+                        loading="lazy"
+                        (error)="item.imageUrl = null"
+                      />
+                    } @else {
+                      <i class="bi bi-image"></i>
+                    }
+                  </div>
+                  <div class="sum-info">
+                    <div class="sum-name">{{ item.productName }}</div>
+                    <div class="sum-meta">
+                      {{ item.color }} · Size {{ item.size }} × {{ item.quantity }}
+                    </div>
+                  </div>
+                  <div class="sum-price">{{ item.lineSubtotal | number: '1.0-0' }} ₫</div>
+                </div>
+              } @empty {
+                <p>Giỏ hàng trống. <a routerLink="/shop">Chọn sản phẩm</a> trước khi thanh toán.</p>
+              }
+            </div>
+            <div class="sum-lines">
+              <div class="sum-line">
+                <span>Tạm tính</span>
+                <span>{{ subtotal() | number: '1.0-0' }} ₫</span>
+              </div>
+              <div class="sum-line">
+                <span>Phí vận chuyển</span>
+                <span>{{ shippingFee() | number: '1.0-0' }} ₫</span>
+              </div>
+              <div class="sum-line">
+                <span>Giảm giá</span>
+                <span class="text-success" id="sumDiscount"
+                  >{{ discountAmount() | number: '1.0-0' }} ₫</span
+                >
+              </div>
+              <div class="sum-line sum-grand">
+                <span>Tổng thanh toán</span>
+                <span>{{ totalAmount() | number: '1.0-0' }} ₫</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    }
+  </div>
+</div>

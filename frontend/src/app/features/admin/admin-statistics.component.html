@@ -1,0 +1,577 @@
+<section class="stats-page">
+  <!-- 1. Top Toolbar -->
+  <div class="stats-toolbar card border-0 shadow-sm">
+    <div class="card-body d-flex flex-column flex-xl-row gap-3 align-items-xl-center justify-content-between">
+      <div class="stats-search-wrap">
+        <i class="bi bi-search stats-search-icon"></i>
+        <input
+          type="search"
+          class="form-control stats-search-input"
+          placeholder="Tìm kiếm đơn hàng, sản phẩm trong kỳ..."
+          [(ngModel)]="search"
+          autocomplete="off"
+        />
+        @if (search.trim()) {
+          <div class="stats-search-results shadow-lg">
+            @for (item of results(); track $index) {
+              <button
+                type="button"
+                class="stats-search-item w-100 border-0 bg-white text-start"
+                (click)="period.set(item.period); search = ''"
+              >
+                <span class="fw-semibold text-primary font-monospace">{{ item.orderCode }}</span>
+                <span class="text-truncate mx-2 flex-grow-1">{{ item.productName }}</span>
+                <strong class="text-dark">{{ item.totalPrice | number: '1.0-0' }} ₫</strong>
+              </button>
+            } @empty {
+              <div class="p-3 text-center text-muted small">Không tìm thấy đơn hàng/sản phẩm trong kỳ này.</div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="stats-date-pill">
+          <i class="bi bi-calendar3"></i>
+          <span>{{ data()?.dateRangeLabel || 'Kỳ báo cáo hiện tại' }}</span>
+        </div>
+        <div class="stats-admin-identity">
+          <strong>{{ auth.currentUser()?.fullName || 'Quản trị viên' }}</strong>
+          <small>{{ auth.isAdmin() ? 'Quản trị viên cấp cao' : 'Nhân viên quản trị' }}</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Heading & Actions -->
+  <div class="stats-heading d-flex flex-column flex-lg-row gap-3 justify-content-between align-items-lg-center">
+    <div>
+      <div class="stats-breadcrumb">Bảng điều khiển <span>•</span> Thống kê</div>
+      <h2>Thống kê bán hàng</h2>
+      <p>Theo dõi hiệu quả kinh doanh và khám phá động lực tăng trưởng.</p>
+    </div>
+
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      @if (data(); as s) {
+        <a
+          routerLink="/admin/inventory"
+          class="btn stats-stock-indicator-btn shadow-sm"
+          [class.status-danger]="(s.totalOutOfStockCount ?? 0) > 0"
+          [class.status-warning]="(s.totalOutOfStockCount ?? 0) === 0 && (s.totalLowStockCount ?? 0) > 0"
+          [class.status-safe]="(s.totalOutOfStockCount ?? 0) === 0 && (s.totalLowStockCount ?? 0) === 0"
+        >
+          @if ((s.totalOutOfStockCount ?? 0) > 0 || (s.totalLowStockCount ?? 0) > 0) {
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            <span>Cảnh báo kho:</span>
+            @if ((s.totalOutOfStockCount ?? 0) > 0) {
+              <span class="badge bg-danger ms-1">{{ s.totalOutOfStockCount }} hết hàng</span>
+            }
+            @if ((s.totalLowStockCount ?? 0) > 0) {
+              <span class="badge bg-warning text-dark ms-1">{{ s.totalLowStockCount }} sắp hết</span>
+            }
+          } @else {
+            <i class="bi bi-check-circle-fill text-success me-1"></i>
+            <span class="text-dark">Tồn kho: <strong class="text-success">An toàn</strong></span>
+          }
+        </a>
+      }
+
+      <button
+        type="button"
+        class="btn stats-export-btn"
+        [disabled]="loading() || exporting()"
+        (click)="exportExcel()"
+      >
+        <i class="bi bi-file-earmark-excel me-2"></i>
+        @if (exporting()) { Đang xuất... } @else { Xuất file Excel }
+      </button>
+    </div>
+  </div>
+
+  <!-- 3. Filter Bar -->
+  <div class="stats-filter card border-0 shadow-sm">
+    <div class="card-body d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <div class="stats-segment">
+          @for (name of ranges; track name; let i = $index) {
+            <button type="button" [disabled]="loading()" [class.active]="active === i" (click)="range(i)">
+              {{ name }}
+            </button>
+          }
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+          <input
+            type="date"
+            class="form-control form-control-sm stats-date-input"
+            [(ngModel)]="startDate"
+            (change)="active = 5"
+            aria-label="Từ ngày"
+          />
+          <span class="text-muted">–</span>
+          <input
+            type="date"
+            class="form-control form-control-sm stats-date-input"
+            [(ngModel)]="endDate"
+            (change)="active = 5"
+            aria-label="Đến ngày"
+          />
+          <button type="button" class="btn btn-sm btn-primary" [disabled]="loading()" (click)="load()">
+            <i class="bi bi-filter me-1"></i>Lọc
+          </button>
+        </div>
+      </div>
+
+      @if (data()?.previousMonthLabel) {
+        <span class="stats-compare-note">So với {{ data()?.previousMonthLabel }}</span>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="card border-0 shadow-sm p-5 text-center text-muted">
+      <div class="spinner-border spinner-border-sm me-2"></div>Đang tổng hợp thống kê...
+    </div>
+  } @else if (data(); as s) {
+    <!-- 4. Smart Business Insights (if provided by backend) -->
+    @if ((s.smartInsights?.length ?? 0) > 0) {
+      <div class="mb-3">
+        <div class="d-flex align-items-center justify-content-between mb-2 flex-wrap gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-primary-subtle text-primary"><i class="bi bi-stars"></i></span>
+            <h6 class="mb-0 fw-bold text-dark">Gợi ý &amp; Cảnh báo Quản trị Thông minh</h6>
+          </div>
+          <small class="text-muted"><i class="bi bi-lightning-charge text-warning me-1"></i>Hệ thống tự động phân tích dữ liệu</small>
+        </div>
+        <div class="row g-3">
+          @for (insight of s.smartInsights; track $index) {
+            <div class="col-12 col-md-6 col-xl-3">
+              <div class="card h-100 border-0 shadow-sm p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="badge bg-light text-dark border">{{ insight.badgeText }}</span>
+                  <i [class]="insight.iconClass || 'bi bi-lightbulb text-primary'"></i>
+                </div>
+                <h6 class="fw-bold small mb-1">{{ insight.title }}</h6>
+                <p class="text-muted small mb-0">{{ insight.description }}</p>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- 5. 4 KPI Cards (1:1 legacy statistics.html) -->
+    <div class="row g-3">
+      <div class="col-12 col-md-6 col-xxl-3">
+        <div class="stats-kpi card border-0 shadow-sm h-100">
+          <div class="card-body d-flex flex-column justify-content-between">
+            <div>
+              <div class="stats-kpi-head">
+                <span>Doanh thu thuần</span>
+                <i class="bi bi-cash-coin"></i>
+              </div>
+              <h3>{{ s.revenueKpi?.value ?? 0 | number: '1.0-0' }} ₫</h3>
+              <div
+                class="stats-kpi-trend"
+                [class.up]="(s.revenueKpi?.growthRate ?? 0) >= 0"
+                [class.down]="(s.revenueKpi?.growthRate ?? 0) < 0"
+              >
+                <span>
+                  {{ (s.revenueKpi?.growthRate ?? 0) >= 0 ? '↗ +' : '↘ ' }}{{ s.revenueKpi?.growthRate ?? 0 | number: '1.1-1' }}%
+                </span>
+                <small>so với {{ s.previousMonthLabel || 'kỳ trước' }}</small>
+              </div>
+            </div>
+            <div class="border-top pt-2 mt-3 small text-muted">
+              <div class="d-flex justify-content-between">
+                <span>Doanh thu gộp:</span>
+                <strong class="text-dark">{{ s.grossRevenue ?? 0 | number: '1.0-0' }} ₫</strong>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span>Giảm giá/Voucher:</span>
+                <span class="text-danger fw-semibold">
+                  −{{ s.discountAmount ?? 0 | number: '1.0-0' }} ₫ ({{ s.discountRate ?? 0 | number: '1.1-1' }}%)
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-md-6 col-xxl-3">
+        <div class="stats-kpi card border-0 shadow-sm h-100">
+          <div class="card-body d-flex flex-column justify-content-between">
+            <div>
+              <div class="stats-kpi-head">
+                <span>Đơn hàng thành công</span>
+                <i class="bi bi-bag-check"></i>
+              </div>
+              <h3>{{ s.ordersKpi?.value ?? 0 | number: '1.0-0' }} đơn</h3>
+              <div
+                class="stats-kpi-trend"
+                [class.up]="(s.ordersKpi?.growthRate ?? 0) >= 0"
+                [class.down]="(s.ordersKpi?.growthRate ?? 0) < 0"
+              >
+                <span>
+                  {{ (s.ordersKpi?.growthRate ?? 0) >= 0 ? '↗ +' : '↘ ' }}{{ s.ordersKpi?.growthRate ?? 0 | number: '1.1-1' }}%
+                </span>
+                <small>so với {{ s.previousMonthLabel || 'kỳ trước' }}</small>
+              </div>
+            </div>
+            <div class="border-top pt-2 mt-3 small text-muted">
+              <div class="d-flex justify-content-between">
+                <span>Tỷ lệ hoàn tất:</span>
+                <span class="badge bg-success-subtle text-success fw-semibold">Đạt chuẩn</span>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span>Kênh chính:</span>
+                <strong class="text-dark">{{ s.channelRevenues?.[0]?.channelName || 'N/A' }}</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-md-6 col-xxl-3">
+        <div class="stats-kpi card border-0 shadow-sm h-100">
+          <div class="card-body d-flex flex-column justify-content-between">
+            <div>
+              <div class="stats-kpi-head">
+                <span>Giá trị đơn TB (AOV)</span>
+                <i class="bi bi-receipt"></i>
+              </div>
+              <h3>{{ s.aovKpi?.value ?? 0 | number: '1.0-0' }} ₫</h3>
+              <div
+                class="stats-kpi-trend"
+                [class.up]="(s.aovKpi?.growthRate ?? 0) >= 0"
+                [class.down]="(s.aovKpi?.growthRate ?? 0) < 0"
+              >
+                <span>
+                  {{ (s.aovKpi?.growthRate ?? 0) >= 0 ? '↗ +' : '↘ ' }}{{ s.aovKpi?.growthRate ?? 0 | number: '1.1-1' }}%
+                </span>
+                <small>so với {{ s.previousMonthLabel || 'kỳ trước' }}</small>
+              </div>
+            </div>
+            <div class="border-top pt-2 mt-3 small text-muted">
+              <div class="d-flex justify-content-between">
+                <span>Độ sâu giỏ hàng:</span>
+                <strong class="text-primary">{{ s.itemsPerOrder ?? 0 | number: '1.1-1' }} SP / đơn</strong>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span>Khả năng bán chéo:</span>
+                <span>{{ (s.itemsPerOrder ?? 0) >= 2 ? 'Rất tốt' : (s.itemsPerOrder ?? 0) >= 1.5 ? 'Khá' : 'Cần kích cầu' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-md-6 col-xxl-3">
+        <div class="stats-kpi card border-0 shadow-sm h-100">
+          <div class="card-body d-flex flex-column justify-content-between">
+            <div>
+              <div class="stats-kpi-head">
+                <span>Sản phẩm đã bán</span>
+                <i class="bi bi-box-seam"></i>
+              </div>
+              <h3>{{ s.soldProductsKpi?.value ?? 0 | number: '1.0-0' }} chiếc</h3>
+              <div
+                class="stats-kpi-trend"
+                [class.up]="(s.soldProductsKpi?.growthRate ?? 0) >= 0"
+                [class.down]="(s.soldProductsKpi?.growthRate ?? 0) < 0"
+              >
+                <span>
+                  {{ (s.soldProductsKpi?.growthRate ?? 0) >= 0 ? '↗ +' : '↘ ' }}{{ s.soldProductsKpi?.growthRate ?? 0 | number: '1.1-1' }}%
+                </span>
+                <small>so với {{ s.previousMonthLabel || 'kỳ trước' }}</small>
+              </div>
+            </div>
+            <div class="border-top pt-2 mt-3 small text-muted">
+              <div class="d-flex justify-content-between">
+                <span>Độ phủ danh mục:</span>
+                <strong class="text-dark">{{ s.categoryRevenues?.length ?? 0 }} danh mục</strong>
+              </div>
+              <div class="d-flex justify-content-between mt-1">
+                <span>Tốc độ tiêu thụ:</span>
+                <span class="text-success fw-semibold">Tích cực</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. FULL-WIDTH WEEKLY CHART SECTION (1:1 legacy statistics.html) -->
+    <div class="card border-0 shadow-sm mt-3">
+      <div class="card-body p-4">
+        <div class="d-flex flex-column flex-lg-row gap-2 justify-content-between align-items-lg-center mb-3">
+          <div>
+            <h5 class="stats-card-title mb-1">Doanh thu &amp; đơn hàng theo khoảng thời gian</h5>
+            <p class="stats-card-subtitle mb-0">Tổng hợp chi tiết • {{ s.dateRangeLabel }}</p>
+          </div>
+          <div class="stats-segment">
+            <button type="button" class="active">Kỳ báo cáo</button>
+          </div>
+        </div>
+
+        <div class="stats-chart-legend mb-2 d-flex flex-wrap align-items-center gap-3">
+          <span><i class="bi bi-circle-fill text-primary"></i> Doanh thu (VNĐ)</span>
+          <span><i class="bi bi-circle-fill text-success"></i> Đơn hàng trong kỳ</span>
+          <span class="text-muted ms-auto small">
+            <i class="bi bi-info-circle me-1"></i>Bấm vào cột có đơn hàng để xem chi tiết
+          </span>
+        </div>
+
+        <div class="stats-chart-scroll">
+          <div class="stats-chart" [style.min-width.px]="(s.weeklyData?.length || 1) * 110">
+            <div class="stats-chart-grid"></div>
+            <div class="stats-chart-bars">
+              @for (b of s.weeklyData || []; track $index) {
+                <button
+                  type="button"
+                  class="stats-bar-col border-0 bg-transparent"
+                  [class.has-orders]="b.orderCount > 0"
+                  [class.is-active]="period() === b"
+                  (click)="period.set(period() === b ? null : b)"
+                  [attr.aria-label]="b.label + ' ' + b.revenue + ' đồng'"
+                >
+                  <div class="stats-bar" [style.height.%]="barHeightPercent(b.revenue)">
+                    <span class="stats-bar-val">{{ b.revenue | number: '1.0-0' }}</span>
+                  </div>
+                  <label>{{ b.label }}</label>
+                </button>
+              }
+            </div>
+          </div>
+        </div>
+
+        @if (period(); as p) {
+          <div class="mt-3 p-3 rounded-3 border bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+              <div class="fw-bold text-dark">
+                <i class="bi bi-calendar3 me-1 text-primary"></i>{{ p.label }}
+                <span class="badge bg-success-subtle text-success ms-2">{{ p.orderCount }} đơn</span>
+                <span class="badge bg-primary-subtle text-primary ms-1">{{ p.revenue | number: '1.0-0' }} ₫</span>
+              </div>
+              <button type="button" class="btn-close btn-sm" aria-label="Đóng" (click)="period.set(null)"></button>
+            </div>
+            <div class="overflow-auto" style="max-height: 220px">
+              @for (i of p.items || []; track $index) {
+                <div class="border-top py-2 small d-flex justify-content-between align-items-center gap-2">
+                  <div>
+                    <span class="fw-bold text-primary font-monospace">#{{ i.orderCode }}</span>
+                    <span class="mx-1">·</span>
+                    <span class="fw-semibold">{{ i.productName }}</span>
+                    <span class="text-muted ms-1">({{ i.color }} / {{ i.size }} × {{ i.quantity }})</span>
+                  </div>
+                  <strong class="text-dark text-nowrap">{{ i.totalPrice | number: '1.0-0' }} ₫</strong>
+                </div>
+              } @empty {
+                <div class="text-muted small py-2">Không có đơn hàng trong giai đoạn này.</div>
+              }
+            </div>
+          </div>
+        }
+
+        @if (s.bestPeriodLabel && s.bestPeriodLabel !== 'N/A') {
+          <div class="stats-chart-note mt-3">
+            <i class="bi bi-graph-up-arrow me-1"></i>
+            Giai đoạn <strong>{{ s.bestPeriodLabel }}</strong> dẫn đầu với
+            <strong>{{ s.bestPeriodShare | number: '1.1-1' }}% doanh thu</strong>
+            và <strong>{{ s.bestPeriodOrders }}</strong> đơn hàng thành công.
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- 7. CATEGORIES (6 cols) & PAYMENT CHANNELS (6 cols) -->
+    <div class="row g-3 mt-1">
+      <div class="col-12 col-xl-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body p-4 d-flex flex-column">
+            <h5 class="stats-card-title mb-1">Doanh thu theo danh mục</h5>
+            <p class="stats-card-subtitle mb-0">Tỷ trọng đóng góp vào tổng doanh thu</p>
+
+            <div class="stats-category-list">
+              @for (cat of s.categoryRevenues || []; track cat.name) {
+                <div class="stats-category-item">
+                  <div class="d-flex justify-content-between">
+                    <span>{{ cat.name }}</span>
+                    <strong>{{ cat.revenue | number: '1.0-0' }} ₫ ({{ cat.share | number: '1.1-1' }}%)</strong>
+                  </div>
+                  <div class="stats-progress">
+                    <i [style.width.%]="cat.share"></i>
+                  </div>
+                </div>
+              } @empty {
+                <div class="text-muted py-3 text-center small">Chưa có dữ liệu danh mục trong khoảng thời gian này.</div>
+              }
+            </div>
+
+            @if ((s.categoryRevenues?.length ?? 0) > 0) {
+              <div class="stats-info-strip mt-auto">
+                <strong>{{ s.categoryRevenues[0].name }}</strong> dẫn đầu với
+                <strong>{{ s.categoryRevenues[0].share | number: '1.1-1' }}%</strong> doanh thu.
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12 col-xl-6">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body p-4 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <h5 class="stats-card-title mb-0">Doanh thu theo phương thức thanh toán</h5>
+              <span class="badge bg-secondary-subtle text-secondary">Hiệu suất kênh</span>
+            </div>
+            <p class="stats-card-subtitle mb-0">Hiệu quả phân bổ &amp; tỷ lệ giao dịch thành công theo kênh</p>
+
+            <div class="stats-channel">
+              <div class="stats-donut-wrap">
+                <div class="stats-donut" [style.background]="s.channelDonutGradient || null">
+                  <div>
+                    <strong>{{ s.totalRevenue ?? s.revenueKpi?.value ?? 0 | number: '1.0-0' }} ₫</strong>
+                    <small>Tổng doanh thu</small>
+                  </div>
+                </div>
+              </div>
+
+              <ul class="stats-channel-list">
+                @for (ch of s.channelRevenues || []; track ch.channelName) {
+                  <li>
+                    <div class="d-flex align-items-center justify-content-between w-100 flex-wrap gap-1">
+                      <div class="d-flex align-items-center gap-2">
+                        <span class="fw-semibold text-dark">{{ ch.channelName }}</span>
+                        <span class="badge bg-light text-muted border" style="font-size: 0.72rem">{{ ch.totalOrders }} đơn</span>
+                        @if (ch.cancelledOrders > 0) {
+                          <span class="badge bg-danger-subtle text-danger" style="font-size: 0.72rem">Hủy {{ ch.cancelledOrders }}</span>
+                        }
+                      </div>
+                      <div class="d-flex align-items-center gap-2">
+                        <strong>{{ ch.revenue | number: '1.0-0' }} ₫</strong>
+                        <span class="text-muted small">{{ ch.share | number: '1.1-1' }}%</span>
+                      </div>
+                    </div>
+                  </li>
+                } @empty {
+                  <li class="text-muted text-center py-2">Chưa có dữ liệu kênh bán.</li>
+                }
+              </ul>
+            </div>
+
+            @if ((s.channelRevenues?.length ?? 0) > 0) {
+              <div class="stats-info-strip alt mt-auto">
+                <strong>{{ s.channelRevenues[0].channelName }}</strong> chiếm tỷ trọng cao nhất với
+                <strong>{{ s.channelRevenues[0].share | number: '1.1-1' }}%</strong> doanh thu.
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 8. SIZE/COLOR VELOCITY & URGENT LOW STOCK -->
+    <div class="row g-3 mt-1">
+      @if ((s.sizeShares?.length ?? 0) > 0 || (s.colorShares?.length ?? 0) > 0) {
+        <div class="col-12 col-xl-6">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body p-4">
+              <h5 class="stats-card-title mb-1">Tỷ trọng Kích cỡ &amp; Màu sắc</h5>
+              <p class="stats-card-subtitle mb-3">Mức độ tiêu thụ giúp cân đối tỷ lệ nhập kho</p>
+
+              @if ((s.sizeShares?.length ?? 0) > 0) {
+                <div class="mb-3">
+                  @for (sz of s.sizeShares; track sz.size) {
+                    <div class="mb-2 small">
+                      <div class="d-flex justify-content-between">
+                        <span><strong>Size {{ sz.size }}</strong> ({{ sz.quantity }} SP)</span>
+                        <strong>{{ sz.share | number: '1.1-1' }}%</strong>
+                      </div>
+                      <div class="stats-progress"><i [style.width.%]="sz.share"></i></div>
+                    </div>
+                  }
+                </div>
+              }
+
+              @if ((s.colorShares?.length ?? 0) > 0) {
+                <div class="d-flex flex-wrap gap-2 pt-2 border-top">
+                  @for (cl of s.colorShares; track cl.color) {
+                    <span class="badge bg-light text-dark border d-inline-flex align-items-center gap-1 py-1 px-2">
+                      <span
+                        class="rounded-circle border"
+                        style="width: 11px; height: 11px; display: inline-block"
+                        [style.backgroundColor]="colorHex(cl.color, cl.hex)"
+                      ></span>
+                      <span>{{ cl.color }}: {{ cl.share | number: '1.0-0' }}%</span>
+                    </span>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+
+      <div [class]="(s.sizeShares?.length ?? 0) > 0 || (s.colorShares?.length ?? 0) > 0 ? 'col-12 col-xl-6' : 'col-12'">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h5 class="stats-card-title mb-0">Cảnh báo tồn kho khẩn cấp (≤ 5)</h5>
+              <div class="small">
+                <span class="badge bg-danger-subtle text-danger me-1">Hết: {{ s.totalOutOfStockCount ?? 0 }}</span>
+                <span class="badge bg-warning-subtle text-warning-emphasis">Sắp hết: {{ s.totalLowStockCount ?? 0 }}</span>
+              </div>
+            </div>
+            @for (item of s.urgentLowStockItems || []; track item.productId) {
+              <div class="d-flex justify-content-between align-items-center small py-2 border-bottom">
+                <div>
+                  <div class="fw-semibold text-dark">{{ item.productName }}</div>
+                  <small class="text-muted">{{ item.categoryName }} • {{ item.recommendation }}</small>
+                </div>
+                <span class="badge bg-danger-subtle text-danger fw-bold">Còn {{ item.currentStock }}</span>
+              </div>
+            } @empty {
+              <div class="text-muted small py-3 text-center">Tất cả sản phẩm đều có mức tồn kho an toàn.</div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 9. TOP 5 PRODUCTS TABLE -->
+    <div class="card border-0 shadow-sm mt-3">
+      <div class="card-body p-4">
+        <h5 class="stats-card-title mb-3">5 sản phẩm có doanh thu cao nhất</h5>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle small mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>#</th>
+                <th>Sản phẩm</th>
+                <th class="text-center">SL bán</th>
+                <th class="text-end">Doanh thu</th>
+                <th class="text-center">Tồn kho</th>
+                <th>Đề xuất</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of s.topProducts || []; track p.rank) {
+                <tr>
+                  <td class="fw-bold">{{ p.rank }}</td>
+                  <td class="fw-semibold">{{ p.productName }}</td>
+                  <td class="text-center">{{ p.soldQuantity }}</td>
+                  <td class="text-end fw-semibold text-primary">{{ p.revenue | number: '1.0-0' }} ₫</td>
+                  <td class="text-center">{{ p.currentStock }}</td>
+                  <td class="text-muted">{{ p.recommendation }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="6" class="text-center py-4 text-muted">Chưa có dữ liệu sản phẩm trong kỳ này.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  }
+</section>

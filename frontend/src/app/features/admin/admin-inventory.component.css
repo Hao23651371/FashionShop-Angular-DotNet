@@ -1,0 +1,25 @@
+.btn {
+  white-space: nowrap;
+}
+.table-responsive table {
+  width: 100%;
+  min-width: 720px;
+}
+.modal {
+  background: transparent;
+}
+.modal-backdrop {
+  z-index: 1040;
+}
+@media (max-width: 600px) {
+  .stat-value,
+  .catalog-stat strong,
+  .inventory-stat strong {
+    font-size: 17px;
+    overflow-wrap: anywhere;
+  }
+  .inventory-stat i,
+  .catalog-stat i {
+    display: none;
+  }
+}

@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-export type ToastType = 'success' | 'danger' | 'warning' | 'info';
+export type ToastType = 'login' | 'success' | 'danger' | 'warning' | 'info';
 
 export interface ToastItem {
   id: number;

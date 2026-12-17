@@ -74,6 +74,7 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
+            "open": true,
             "proxyConfig": "proxy.conf.json"
           },
           "configurations": {

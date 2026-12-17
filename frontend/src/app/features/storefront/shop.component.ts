@@ -1,6 +1,6 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { PagedResponse, ProductCardDto, PublicCategoryDto } from '../../core/models/api.models';
@@ -9,109 +9,228 @@ import { PaginationComponent } from '../../shared/components/pagination.componen
 import { ProductCardComponent } from '../../shared/components/product-card.component';
 import { StorefrontService } from './storefront.service';
 
+const PRICE_OPTIONS = [
+  { value: '', label: 'Tất cả mức giá' },
+  { value: 'under500', label: 'Dưới 500.000 ₫' },
+  { value: '500to1m', label: '500.000 ₫ – 1.000.000 ₫' },
+  { value: '1mto2m', label: '1.000.000 ₫ – 2.000.000 ₫' },
+  { value: 'above2m', label: 'Trên 2.000.000 ₫' },
+] as const;
+
+const GENDER_OPTIONS = [
+  { value: 'ALL', label: 'Tất cả' },
+  { value: 'FEMALE', label: 'Nữ' },
+  { value: 'MALE', label: 'Nam' },
+  { value: 'UNISEX', label: 'Unisex' },
+] as const;
+
 @Component({
   selector: 'app-shop',
   standalone: true,
-  imports: [FormsModule, ProductCardComponent, PaginationComponent],
+  imports: [FormsModule, RouterLink, ProductCardComponent, PaginationComponent],
   template: `
-    <div class="container py-4 py-md-5">
-      <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+    <div class="container py-4 py-md-5 shop-page">
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="shop-breadcrumb">
+        <a routerLink="/">Trang chủ</a>
+        <span class="mx-2">/</span>
+        @if (activeCategoryName()) {
+          <a routerLink="/shop">Sản phẩm</a>
+          <span class="mx-2">/</span>
+          <span class="text-dark fw-semibold">{{ activeCategoryName() }}</span>
+        } @else {
+          <span class="text-dark fw-semibold">Sản phẩm</span>
+        }
+      </nav>
+
+      <!-- Header -->
+      <div class="shop-header d-flex justify-content-between align-items-end flex-wrap gap-2">
         <div>
-          <small class="text-uppercase text-muted" style="letter-spacing: 0.1em">Cửa hàng</small>
-          <h1 class="h3 fw-bold brand-font mb-0">Tất cả sản phẩm</h1>
+          <h1 class="shop-title">
+            @if (keyword) {
+              Kết quả tìm kiếm: "{{ keyword }}"
+            } @else if (activeCategoryName()) {
+              {{ activeCategoryName() }}
+            } @else {
+              Bộ Sưu Tập Thời Trang
+            }
+          </h1>
         </div>
-        <div class="text-muted small">Hiển thị {{ totalItems() }} sản phẩm</div>
+        <div class="shop-count">Hiển thị {{ totalItems() }} sản phẩm</div>
       </div>
 
-      <!-- Filter Bar -->
-      <div class="custom-card p-3 mb-4">
-        <div class="row g-2 align-items-end">
-          <div class="col-md-3">
-            <label class="form-label small fw-semibold mb-1">Từ khóa</label>
-            <input
-              type="search"
-              class="form-control form-control-sm"
-              [(ngModel)]="keyword"
-              (keyup.enter)="applyFilters(1)"
-              placeholder="Tên sản phẩm..."
-            />
+      <div class="row g-4">
+        <!-- LEFT SIDEBAR FILTER (Legacy Java layout) -->
+        <aside class="col-lg-3 col-md-4">
+          <div class="shop-sidebar">
+            <!-- Categories -->
+            <div class="filter-group">
+              <div class="filter-group-title">Danh mục</div>
+              <div class="d-flex flex-column gap-1">
+                <button
+                  type="button"
+                  class="filter-cat-item"
+                  [class.active]="categoryId === null"
+                  (click)="selectCategory(null)"
+                >
+                  <span>Tất cả sản phẩm</span>
+                </button>
+                @for (c of categories(); track c.id) {
+                  <button
+                    type="button"
+                    class="filter-cat-item"
+                    [class.active]="categoryId === c.id"
+                    (click)="selectCategory(c.id)"
+                  >
+                    <span>{{ c.name }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Gender -->
+            <div class="filter-group">
+              <div class="filter-group-title">Giới tính</div>
+              <div class="gender-pills">
+                @for (g of genderOptions; track g.value) {
+                  <button
+                    type="button"
+                    class="gender-pill"
+                    [class.active]="gender === g.value"
+                    (click)="selectGender(g.value)"
+                  >
+                    {{ g.label }}
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Price Range -->
+            <div class="filter-group">
+              <div class="filter-group-title">Mức giá</div>
+              <div class="d-flex flex-column gap-1">
+                @for (p of priceOptions; track p.value) {
+                  <button
+                    type="button"
+                    class="price-option"
+                    [class.active]="priceRange === p.value"
+                    (click)="selectPrice(p.value)"
+                  >
+                    <span>{{ p.label }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+
+            <!-- Sale filter -->
+            <div class="filter-group">
+              <div class="filter-group-title">Ưu đãi</div>
+              <div class="form-check">
+                <input
+                  id="onSaleOnly"
+                  type="checkbox"
+                  class="form-check-input"
+                  [(ngModel)]="onSaleOnly"
+                  (ngModelChange)="applyFilters(1)"
+                />
+                <label for="onSaleOnly" class="form-check-label small text-dark" style="cursor: pointer">
+                  Chỉ xem sản phẩm đang giảm giá
+                </label>
+              </div>
+            </div>
+
+            <!-- Reset Filters -->
+            @if (hasActiveFilters()) {
+              <button type="button" class="btn-reset-filter" (click)="resetFilters()">
+                <i class="bi bi-arrow-counterclockwise"></i>
+                <span>Xóa bộ lọc</span>
+              </button>
+            }
           </div>
-          <div class="col-6 col-md-2">
-            <label class="form-label small fw-semibold mb-1">Danh mục</label>
-            <select class="form-select form-select-sm" [(ngModel)]="categoryId" (ngModelChange)="applyFilters(1)">
-              <option [ngValue]="null">Tất cả danh mục</option>
-              @for (c of categories(); track c.id) {
-                <option [ngValue]="c.id">{{ c.name }}</option>
+        </aside>
+
+        <!-- RIGHT CONTENT: TOOLBAR + PRODUCT GRID + PAGINATION -->
+        <section class="col-lg-9 col-md-8">
+          <div class="shop-toolbar">
+            <div class="active-filters">
+              @if (keyword) {
+                <button type="button" class="filter-chip" (click)="clearKeyword()">
+                  <span>Từ khóa: "{{ keyword }}"</span>
+                  <i class="bi bi-x remove"></i>
+                </button>
               }
-            </select>
-          </div>
-          <div class="col-6 col-md-2">
-            <label class="form-label small fw-semibold mb-1">Giới tính</label>
-            <select class="form-select form-select-sm" [(ngModel)]="gender" (ngModelChange)="applyFilters(1)">
-              <option value="ALL">Tất cả</option>
-              <option value="MALE">Nam</option>
-              <option value="FEMALE">Nữ</option>
-              <option value="UNISEX">Unisex</option>
-            </select>
-          </div>
-          <div class="col-6 col-md-2">
-            <label class="form-label small fw-semibold mb-1">Khoảng giá</label>
-            <select class="form-select form-select-sm" [(ngModel)]="priceRange" (ngModelChange)="applyFilters(1)">
-              <option value="">Mọi mức giá</option>
-              <option value="under500">Dưới 500.000đ</option>
-              <option value="500to1m">500.000đ – 1.000.000đ</option>
-              <option value="1mto2m">1.000.000đ – 2.000.000đ</option>
-              <option value="above2m">Trên 2.000.000đ</option>
-            </select>
-          </div>
-          <div class="col-6 col-md-2">
-            <label class="form-label small fw-semibold mb-1">Sắp xếp</label>
-            <select class="form-select form-select-sm" [(ngModel)]="sort" (ngModelChange)="applyFilters(1)">
-              <option value="newest">Mới nhất</option>
-              <option value="price-asc">Giá tăng dần</option>
-              <option value="price-desc">Giá giảm dần</option>
-              <option value="name-asc">Tên A–Z</option>
-              <option value="discount-desc">Giảm giá nhiều nhất</option>
-            </select>
-          </div>
-          <div class="col-md-1 d-flex align-items-center gap-2">
-            <div class="form-check mb-1">
-              <input
-                id="onSaleOnly"
-                type="checkbox"
-                class="form-check-input"
-                [(ngModel)]="onSaleOnly"
+              @if (activeCategoryName()) {
+                <button type="button" class="filter-chip" (click)="selectCategory(null)">
+                  <span>{{ activeCategoryName() }}</span>
+                  <i class="bi bi-x remove"></i>
+                </button>
+              }
+              @if (gender !== 'ALL') {
+                <button type="button" class="filter-chip" (click)="selectGender('ALL')">
+                  <span>Giới tính: {{ genderLabel(gender) }}</span>
+                  <i class="bi bi-x remove"></i>
+                </button>
+              }
+              @if (priceRange) {
+                <button type="button" class="filter-chip" (click)="selectPrice('')">
+                  <span>{{ priceLabel(priceRange) }}</span>
+                  <i class="bi bi-x remove"></i>
+                </button>
+              }
+              @if (onSaleOnly) {
+                <button type="button" class="filter-chip" (click)="toggleSaleOnly(false)">
+                  <span>Đang giảm giá</span>
+                  <i class="bi bi-x remove"></i>
+                </button>
+              }
+              @if (!hasActiveFilters()) {
+                <span class="small text-muted align-self-center">Tất cả sản phẩm đang kinh doanh</span>
+              }
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+              <label for="shopSortSelect" class="small text-muted mb-0 text-nowrap">Sắp xếp:</label>
+              <select
+                id="shopSortSelect"
+                class="sort-select"
+                [(ngModel)]="sort"
                 (ngModelChange)="applyFilters(1)"
-              />
-              <label for="onSaleOnly" class="form-check-label small">Sale</label>
+              >
+                <option value="newest">Mới nhất</option>
+                <option value="price-asc">Giá: Thấp đến Cao</option>
+                <option value="price-desc">Giá: Cao đến Thấp</option>
+                <option value="name-asc">Tên: A – Z</option>
+                <option value="discount-desc">Giảm giá nhiều nhất</option>
+              </select>
             </div>
           </div>
-        </div>
-      </div>
 
-      <!-- Product Grid -->
-      @if (loading()) {
-        <div class="text-center py-5 text-muted">
-          <div class="spinner-border spinner-border-sm me-2"></div>Đang tải sản phẩm...
-        </div>
-      } @else if (products().length === 0) {
-        <div class="custom-card p-5 text-center">
-          <i class="bi bi-search display-5 text-muted d-block mb-3"></i>
-          <h5 class="fw-bold">Không tìm thấy sản phẩm phù hợp</h5>
-          <p class="text-muted small mb-3">Thử thay đổi bộ lọc hoặc xóa từ khóa tìm kiếm.</p>
-          <button type="button" class="btn btn-dark-custom btn-sm" (click)="resetFilters()">Xóa bộ lọc</button>
-        </div>
-      } @else {
-        <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 g-md-4 mb-4">
-          @for (item of products(); track item.id) {
-            <div class="col">
-              <app-product-card [product]="item" (wishlistToggle)="toggleWishlist($event)" />
+          @if (loading()) {
+            <div class="text-center py-5 text-muted">
+              <div class="spinner-border spinner-border-sm me-2"></div>Đang tải sản phẩm...
+            </div>
+          } @else if (products().length === 0) {
+            <div class="empty-shop">
+              <i class="bi bi-bag-x empty-shop-icon"></i>
+              <h3>Không tìm thấy sản phẩm phù hợp</h3>
+              <p>Rất tiếc, không có thiết kế nào khớp với điều kiện lọc hiện tại của bạn.</p>
+              <button type="button" class="btn btn-dark rounded-0 px-4 py-2 text-uppercase fs-8 letter-spacing-1" (click)="resetFilters()">
+                Xem tất cả sản phẩm
+              </button>
+            </div>
+          } @else {
+            <div class="products-grid">
+              @for (item of products(); track item.id) {
+                <app-product-card [product]="item" (wishlistToggle)="toggleWishlist($event)" />
+              }
+            </div>
+
+            <div class="shop-pagination">
+              <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="applyFilters($event)" />
             </div>
           }
-        </div>
-
-        <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="applyFilters($event)" />
-      }
+        </section>
+      </div>
     </div>
   `,
 })
@@ -121,6 +240,9 @@ export class ShopComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+
+  readonly genderOptions = GENDER_OPTIONS;
+  readonly priceOptions = PRICE_OPTIONS;
 
   readonly categories = signal<PublicCategoryDto[]>([]);
   readonly products = signal<ProductCardDto[]>([]);
@@ -135,6 +257,12 @@ export class ShopComponent implements OnInit {
   priceRange = '';
   sort = 'newest';
   onSaleOnly = false;
+
+  readonly activeCategoryName = computed(() => {
+    const id = this.categoryId;
+    if (!id) return null;
+    return this.categories().find((c) => c.id === id)?.name ?? null;
+  });
 
   ngOnInit(): void {
     this.storefront
@@ -153,6 +281,49 @@ export class ShopComponent implements OnInit {
       const p = Number(q.get('page') ?? '1') || 1;
       this.fetchProducts(p);
     });
+  }
+
+  hasActiveFilters(): boolean {
+    return Boolean(
+      this.keyword.trim() ||
+        this.categoryId !== null ||
+        this.gender !== 'ALL' ||
+        this.priceRange ||
+        this.onSaleOnly,
+    );
+  }
+
+  selectCategory(id: number | null): void {
+    this.categoryId = id;
+    this.applyFilters(1);
+  }
+
+  selectGender(g: string): void {
+    this.gender = g;
+    this.applyFilters(1);
+  }
+
+  selectPrice(range: string): void {
+    this.priceRange = range;
+    this.applyFilters(1);
+  }
+
+  toggleSaleOnly(val: boolean): void {
+    this.onSaleOnly = val;
+    this.applyFilters(1);
+  }
+
+  clearKeyword(): void {
+    this.keyword = '';
+    this.applyFilters(1);
+  }
+
+  genderLabel(g: string): string {
+    return GENDER_OPTIONS.find((x) => x.value === g)?.label ?? g;
+  }
+
+  priceLabel(range: string): string {
+    return PRICE_OPTIONS.find((x) => x.value === range)?.label ?? range;
   }
 
   applyFilters(targetPage: number): void {

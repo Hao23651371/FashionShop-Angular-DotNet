@@ -1,0 +1,740 @@
+<div class="inventory-page">
+  <!-- Header & Quick Actions -->
+  <div class="inventory-heading">
+    <div>
+      <div class="breadcrumb-line">
+        <i class="bi bi-house"></i> TRANG CHỦ <span>/</span> KHO HÀNG
+      </div>
+      <h1>Quản lý Kho Hàng</h1>
+      <p>Kiểm soát xuất nhập tồn, biến thể sản phẩm và theo dõi lịch sử luân chuyển kho.</p>
+    </div>
+    <div class="inventory-actions">
+      <button type="button" class="btn btn-inventory-light" (click)="openAuditModal()">
+        <i class="bi bi-clipboard-check text-primary"></i> Kiểm kê kho
+      </button>
+      <button type="button" class="btn btn-inventory-primary" (click)="openImportModal()">
+        <i class="bi bi-plus-circle"></i> Nhập kho mới
+      </button>
+    </div>
+  </div>
+
+  <!-- 4 Summary Stat Cards -->
+  <div class="inventory-stats row g-3">
+    <div class="col-md-3">
+      <div class="inventory-stat">
+        <span>Tổng số mã SKU</span>
+        <strong>{{ summary().totalVariants }}</strong>
+        <em>Biến thể quản lý</em>
+        <i class="bi bi-upc-scan"></i>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="inventory-stat">
+        <span>Tổng sản phẩm tồn</span>
+        <strong>{{ summary().totalStock | number: '1.0-0' }}</strong>
+        <em class="positive">Chiếc trong kho</em>
+        <i class="bi bi-box-seam"></i>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="inventory-stat" [class.stat-danger]="summary().low + summary().out > 0">
+        <span>Cảnh báo tồn kho</span>
+        <strong>{{ summary().low + summary().out }}</strong>
+        <em class="warning-tag">Hết: {{ summary().out }} | Sắp hết: {{ summary().low }}</em>
+        <i class="bi bi-exclamation-octagon"></i>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <div class="inventory-stat stat-teal">
+        <span>Giá trị kho ước tính</span>
+        <strong>{{ summary().value | number }} ₫</strong>
+        <em class="positive">{{ summary().available }} SKU sẵn sàng bán</em>
+        <i class="bi bi-check2-circle"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Panel -->
+  <section class="inventory-panel">
+    <div class="inventory-tabs">
+      <button type="button" [class.active]="tab() === 'stock'" (click)="switchTab('stock')">
+        <i class="bi bi-boxes"></i> Tồn kho sản phẩm <b>{{ summary().totalVariants }}</b>
+      </button>
+      <button type="button" [class.active]="tab() === 'history'" (click)="switchTab('history')">
+        <i class="bi bi-clock-history"></i> Lịch sử biến động kho <b>{{ historyTotalItems() }}</b>
+      </button>
+    </div>
+
+    <!-- TAB 1: STOCK SKU LIST -->
+    @if (tab() === 'stock') {
+      <div class="inventory-filters">
+        <label>
+          <i class="bi bi-search"></i>
+          <input
+            type="text"
+            [(ngModel)]="keyword"
+            (keyup.enter)="loadStock(1)"
+            placeholder="Tìm theo tên sản phẩm, mã SKU..."
+          />
+        </label>
+        <select [(ngModel)]="categoryId" (ngModelChange)="loadStock(1)">
+          <option [ngValue]="null">Danh mục: Tất cả</option>
+          @for (c of categories(); track c.id) {
+            <option [ngValue]="c.id">{{ c.name }}</option>
+          }
+        </select>
+        <select [(ngModel)]="stockStatus" (ngModelChange)="loadStock(1)">
+          <option value="ALL">Tồn kho: Tất cả mức tồn</option>
+          <option value="AVAILABLE">Còn hàng (≥ 5 chiếc)</option>
+          <option value="LOW">Sắp hết hàng (&lt; 5 chiếc)</option>
+          <option value="OUT">Hết hàng (0 chiếc)</option>
+        </select>
+        <button type="button" class="btn btn-inventory-primary" (click)="loadStock(1)">
+          <i class="bi bi-filter"></i> Lọc
+        </button>
+        @if (keyword || categoryId !== null || stockStatus !== 'ALL') {
+          <button
+            type="button"
+            class="btn btn-inventory-light text-danger"
+            (click)="resetStockFilters()"
+          >
+            <i class="bi bi-x-circle"></i> Đặt lại
+          </button>
+        }
+      </div>
+
+      <!-- Bulk Action Bar -->
+      @if (selectedVariantIds().size > 0) {
+        <div class="px-4 pt-3">
+          <div
+            class="bulk-action-bar p-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2"
+          >
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-check2-circle text-primary fs-5"></i>
+              <span
+                >Đã chọn <strong class="text-primary">{{ selectedVariantIds().size }}</strong> biến
+                thể trên trang</span
+              >
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                (click)="clearSelection()"
+              >
+                Bỏ chọn
+              </button>
+              <button type="button" class="btn btn-sm btn-inventory-teal" (click)="openBulkAudit()">
+                <i class="bi bi-clipboard-check me-1"></i> Kiểm kê các SKU đã chọn
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-inventory-primary"
+                (click)="openBulkImport()"
+              >
+                <i class="bi bi-box-arrow-in-down me-1"></i> Nhập kho các SKU đã chọn
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <div class="table-responsive">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th style="width: 45px; text-align: center">
+                <input
+                  type="checkbox"
+                  class="form-check-input"
+                  [checked]="isAllPageSelected()"
+                  (change)="toggleSelectAllPage()"
+                />
+              </th>
+              <th style="width: 145px">MÃ SKU</th>
+              <th>SẢN PHẨM &amp; PHÂN LOẠI</th>
+              <th style="width: 170px">BIẾN THỂ (SIZE / MÀU)</th>
+              <th style="width: 150px">TỒN KHO THỰC TẾ</th>
+              <th style="width: 140px; text-align: center">THAO TÁC</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (v of stockRows(); track v.variantId) {
+              <tr>
+                <td style="text-align: center">
+                  <input
+                    type="checkbox"
+                    class="form-check-input"
+                    [checked]="selectedVariantIds().has(v.variantId)"
+                    (change)="toggleVariantSelect(v.variantId)"
+                  />
+                </td>
+                <td>
+                  <span class="sku-badge">{{ v.sku || '#' + v.variantId }}</span>
+                </td>
+                <td>
+                  <div class="product-cell">
+                    @if (v.imageUrl) {
+                      <img [src]="v.imageUrl" [alt]="v.productName" class="thumb" />
+                    } @else {
+                      <div class="thumb-placeholder"><i class="bi bi-image"></i></div>
+                    }
+                    <div>
+                      <strong>{{ v.productName }}</strong>
+                      <div class="cat-name">
+                        <i class="bi bi-tag-fill me-1 text-muted"></i>{{ v.categoryName }}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <div class="variant-pill">
+                    <span class="variant-size">Size {{ v.size }}</span>
+                    <span class="variant-color-name">{{ v.color }}</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="stock-count-wrap">
+                    <span class="stock-num">{{ v.stockQuantity }} chiếc</span>
+                    <span
+                      class="stock-tag"
+                      [class.stock-out]="v.stockLevel === 'OUT'"
+                      [class.stock-low]="v.stockLevel === 'LOW'"
+                      [class.stock-ok]="v.stockLevel === 'AVAILABLE'"
+                    >
+                      {{
+                        v.stockLevel === 'OUT'
+                          ? 'Hết hàng'
+                          : v.stockLevel === 'LOW'
+                            ? 'Sắp hết hàng'
+                            : 'Còn hàng'
+                      }}
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <div class="action-group">
+                    <button
+                      type="button"
+                      class="btn-inventory-action btn-action-audit"
+                      title="Kiểm kê / Cân bằng kho"
+                      (click)="openAuditModal(v)"
+                    >
+                      <i class="bi bi-clipboard-check"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-inventory-action"
+                      title="Nhập thêm hàng"
+                      (click)="openImportModal(v)"
+                    >
+                      <i class="bi bi-box-arrow-in-down"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-inventory-action btn-action-history"
+                      title="Xem lịch sử biến động"
+                      (click)="viewHistory(v)"
+                    >
+                      <i class="bi bi-clock-history"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="text-center py-5 text-muted">
+                  <i class="bi bi-box-seam fs-1 d-block mb-2 text-secondary"></i>
+                  <span>Không tìm thấy biến thể hoặc sản phẩm nào phù hợp.</span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="inventory-footer">
+        <span
+          >Hiển thị <b>{{ stockRows().length }}</b> trên tổng số <b>{{ stockTotalItems() }}</b> mã
+          SKU</span
+        >
+        <app-pagination
+          [page]="stockPage()"
+          [totalPages]="stockTotalPages()"
+          (pageChange)="loadStock($event)"
+        />
+      </div>
+    }
+
+    <!-- TAB 2: STOCK MOVEMENT HISTORY (STT 71) -->
+    @if (tab() === 'history') {
+      <div class="inventory-filters">
+        <label style="min-width: 240px">
+          <i class="bi bi-search"></i>
+          <input
+            type="text"
+            [(ngModel)]="historyKeyword"
+            (keyup.enter)="loadHistory(1)"
+            placeholder="Tìm tên sản phẩm, mã SKU, mã phiếu..."
+          />
+        </label>
+        <div class="date-filter-group">
+          <span class="date-label"><i class="bi bi-calendar-event"></i> Từ</span>
+          <input
+            type="date"
+            class="form-control-date"
+            [(ngModel)]="historyStartDate"
+            (ngModelChange)="loadHistory(1)"
+          />
+        </div>
+        <div class="date-filter-group">
+          <span class="date-label"><i class="bi bi-calendar-event"></i> Đến</span>
+          <input
+            type="date"
+            class="form-control-date"
+            [(ngModel)]="historyEndDate"
+            (ngModelChange)="loadHistory(1)"
+          />
+        </div>
+        <input
+          class="form-control w-auto"
+          placeholder="Người thực hiện"
+          [(ngModel)]="historyPerformer"
+          (keyup.enter)="loadHistory(1)"
+        /><select [(ngModel)]="historyType" (ngModelChange)="loadHistory(1)">
+          <option value="ALL">Loại: Tất cả</option>
+          <option value="IMPORT">Nhập kho (IMPORT)</option>
+          <option value="ADJUSTMENT">Kiểm kê (ADJUSTMENT)</option>
+          <option value="SALE">Xuất bán (SALE)</option>
+          <option value="CANCELLED_ORDER">Hoàn hủy (CANCELLED_ORDER)</option>
+        </select>
+        <button type="button" class="btn btn-inventory-primary" (click)="loadHistory(1)">
+          <i class="bi bi-filter"></i> Lọc
+        </button>
+        @if (
+          historyKeyword ||
+          historyPerformer ||
+          historyStartDate ||
+          historyEndDate ||
+          historyType !== 'ALL'
+        ) {
+          <button
+            type="button"
+            class="btn btn-inventory-light text-danger"
+            (click)="resetHistoryFilters()"
+          >
+            <i class="bi bi-x-circle"></i> Đặt lại
+          </button>
+        }
+      </div>
+
+      <div class="table-responsive">
+        <table class="inventory-table">
+          <thead>
+            <tr>
+              <th>THỜI GIAN</th>
+              <th>MÃ PHIẾU / ĐƠN</th>
+              <th>LOẠI BIẾN ĐỘNG</th>
+              <th>SẢN PHẨM / SKU</th>
+              <th class="text-center">THAY ĐỔI</th>
+              <th class="text-center">TỒN SAU</th>
+              <th>NGƯỜI THỰC HIỆN &amp; LÝ DO</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (h of historyRows(); track h.id) {
+              <tr>
+                <td class="text-nowrap">{{ h.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>
+                  <span class="sku-badge">{{ h.receiptCode || h.orderCode || '-' }}</span>
+                </td>
+                <td>
+                  <span [class]="movementBadgeClass(h.type)">{{ movementLabel(h.type) }}</span>
+                </td>
+                <td>
+                  <div class="fw-bold text-dark">{{ h.productName }}</div>
+                  <small class="text-muted">{{ h.sku }} ({{ h.color }} / Size {{ h.size }})</small>
+                </td>
+                <td class="text-center">
+                  <span
+                    [class.change-plus]="h.quantityChange > 0"
+                    [class.change-minus]="h.quantityChange < 0"
+                    [class.change-zero]="h.quantityChange === 0"
+                  >
+                    {{ h.quantityChange > 0 ? '+' + h.quantityChange : h.quantityChange }}
+                  </span>
+                </td>
+                <td class="text-center fw-bold">{{ h.stockAfter }}</td>
+                <td>
+                  <div class="fw-semibold">{{ h.performedByName }}</div>
+                  <small class="text-muted">{{ h.reason }}</small>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="text-center py-5 text-muted">
+                  Không có lịch sử biến động phù hợp.
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="inventory-footer">
+        <span
+          >Hiển thị <b>{{ historyRows().length }}</b> trên tổng số
+          <b>{{ historyTotalItems() }}</b> bản ghi</span
+        >
+        <app-pagination
+          [page]="historyPage()"
+          [totalPages]="historyTotalPages()"
+          (pageChange)="loadHistory($event)"
+        />
+      </div>
+    }
+  </section>
+</div>
+
+<!-- MODAL 1: PHIẾU NHẬP KHO (STT 69 — Multi-row) -->
+@if (importOpen()) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" (click)="importOpen.set(false)">
+    <div class="modal-dialog modal-xl modal-dialog-centered" (click)="$event.stopPropagation()">
+      <div class="modal-content border-0 shadow-lg rounded-4">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-box-arrow-in-down text-primary me-2"></i>Lập Phiếu Nhập Kho
+          </h5>
+          <button type="button" class="btn-close" (click)="importOpen.set(false)"></button>
+        </div>
+        <form (ngSubmit)="submitImport()">
+          <div class="modal-body small">
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Nhà cung cấp</label>
+                <input
+                  type="text"
+                  name="supplier"
+                  class="form-control form-control-sm"
+                  [(ngModel)]="importMeta.supplier"
+                  placeholder="VD: Xưởng may Atelier..."
+                />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Lý do nhập kho</label>
+                <input
+                  type="text"
+                  name="reason"
+                  class="form-control form-control-sm"
+                  [(ngModel)]="importMeta.reason"
+                />
+              </div>
+            </div>
+
+            <div class="table-responsive border rounded-3 mb-2">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th style="width: 38%">Biến thể (SKU)</th>
+                    <th class="text-center">Tồn hiện tại</th>
+                    <th style="width: 120px">SL nhập *</th>
+                    <th style="width: 150px">Giá nhập (đ)</th>
+                    <th class="text-end">Thành tiền</th>
+                    <th style="width: 44px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of importLines(); track $index) {
+                    <tr>
+                      <td>
+                        <select
+                          class="form-select form-select-sm"
+                          [ngModel]="line.variantId"
+                          [name]="'impVar' + $index"
+                          (ngModelChange)="onImportVariantChange($index, $event)"
+                        >
+                          @for (opt of stockRows(); track opt.variantId) {
+                            <option [ngValue]="opt.variantId">
+                              {{ opt.sku }} — {{ opt.productName }} ({{ opt.size }}/{{ opt.color }})
+                            </option>
+                          }
+                        </select>
+                      </td>
+                      <td class="text-center fw-semibold">{{ line.currentStock }}</td>
+                      <td>
+                        <input
+                          type="number"
+                          min="1"
+                          class="form-control form-control-sm"
+                          [name]="'impQty' + $index"
+                          [(ngModel)]="line.quantity"
+                          (ngModelChange)="refreshImport()"
+                          required
+                        />
+                      </td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1000"
+                          class="form-control form-control-sm"
+                          [name]="'impPrice' + $index"
+                          [(ngModel)]="line.importPrice"
+                          (ngModelChange)="refreshImport()"
+                        />
+                      </td>
+                      <td class="text-end fw-bold text-success">
+                        {{ (line.quantity || 0) * (line.importPrice || 0) | number: '1.0-0' }} đ
+                      </td>
+                      <td class="text-center">
+                        @if (importLines().length > 1) {
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-link text-danger p-0"
+                            (click)="removeImportLine($index)"
+                          >
+                            <i class="bi bi-trash3"></i>
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mt-2">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary"
+                (click)="addImportLine()"
+              >
+                <i class="bi bi-plus-lg me-1"></i> Thêm dòng SKU
+              </button>
+              <div class="fw-bold">
+                Tổng giá trị phiếu nhập:
+                <span class="text-primary fs-6 ms-1"
+                  >{{ totalImportValue() | number: '1.0-0' }} đ</span
+                >
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-top bg-light">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm px-3"
+              (click)="importOpen.set(false)"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              [disabled]="saving()"
+              class="btn btn-inventory-primary btn-sm px-4"
+            >
+              Xác nhận nhập kho
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL 2: PHIẾU KIỂM KÊ KHO (STT 70 — Multi-row + Live Discrepancy) -->
+@if (auditOpen()) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" (click)="auditOpen.set(false)">
+    <div class="modal-dialog modal-xl modal-dialog-centered" (click)="$event.stopPropagation()">
+      <div class="modal-content border-0 shadow-lg rounded-4">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-clipboard-check text-success me-2"></i>Lập Phiếu Kiểm Kê &amp; Cân Bằng
+            Kho
+          </h5>
+          <button type="button" class="btn-close" (click)="auditOpen.set(false)"></button>
+        </div>
+        <form (ngSubmit)="submitAudit()">
+          <div class="modal-body small">
+            <div class="mb-3">
+              <label class="form-label fw-semibold">Lý do kiểm kê chung</label>
+              <input
+                type="text"
+                name="auditReason"
+                class="form-control form-control-sm"
+                [(ngModel)]="auditReason"
+              />
+            </div>
+
+            <div class="table-responsive border rounded-3 mb-3">
+              <table class="table table-sm align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th style="width: 34%">Biến thể (SKU)</th>
+                    <th class="text-center">Tồn hệ thống</th>
+                    <th style="width: 120px">Tồn thực tế *</th>
+                    <th class="text-center">Chênh lệch</th>
+                    <th>Ghi chú dòng</th>
+                    <th style="width: 44px"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of auditLines(); track $index) {
+                    <tr>
+                      <td>
+                        <select
+                          class="form-select form-select-sm"
+                          [ngModel]="line.variantId"
+                          [name]="'audVar' + $index"
+                          (ngModelChange)="onAuditVariantChange($index, $event)"
+                        >
+                          @for (opt of stockRows(); track opt.variantId) {
+                            <option [ngValue]="opt.variantId">
+                              {{ opt.sku }} — {{ opt.productName }} ({{ opt.size }}/{{ opt.color }})
+                            </option>
+                          }
+                        </select>
+                      </td>
+                      <td class="text-center fw-bold">{{ line.systemStock }}</td>
+                      <td>
+                        <input
+                          type="number"
+                          min="0"
+                          class="form-control form-control-sm"
+                          [name]="'audActual' + $index"
+                          [(ngModel)]="line.actualStock"
+                          (ngModelChange)="refreshAudit()"
+                          required
+                        />
+                      </td>
+                      <td class="text-center">
+                        <span
+                          [class.change-plus]="line.actualStock - line.systemStock > 0"
+                          [class.change-minus]="line.actualStock - line.systemStock < 0"
+                          [class.change-zero]="line.actualStock - line.systemStock === 0"
+                        >
+                          {{
+                            line.actualStock - line.systemStock > 0
+                              ? '+' + (line.actualStock - line.systemStock)
+                              : line.actualStock - line.systemStock
+                          }}
+                        </span>
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          class="form-control form-control-sm"
+                          [name]="'audNote' + $index"
+                          [(ngModel)]="line.itemReason"
+                          placeholder="Tùy chọn..."
+                        />
+                      </td>
+                      <td class="text-center">
+                        @if (auditLines().length > 1) {
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-link text-danger p-0"
+                            (click)="removeAuditLine($index)"
+                          >
+                            <i class="bi bi-trash3"></i>
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <button type="button" class="btn btn-sm btn-outline-success" (click)="addAuditLine()">
+                <i class="bi bi-plus-lg me-1"></i> Thêm dòng SKU
+              </button>
+              <div class="audit-diff-box gap-3">
+                <span class="text-muted fw-semibold">Tổng chênh lệch toàn phiếu:</span>
+                <b
+                  [class.change-plus]="totalAuditDiff() > 0"
+                  [class.change-minus]="totalAuditDiff() < 0"
+                  [class.change-zero]="totalAuditDiff() === 0"
+                >
+                  {{ totalAuditDiff() > 0 ? '+' + totalAuditDiff() : totalAuditDiff() }} chiếc
+                </b>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-top bg-light">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm px-3"
+              (click)="auditOpen.set(false)"
+            >
+              Hủy
+            </button>
+            <button type="submit" [disabled]="saving()" class="btn btn-inventory-teal btn-sm px-4">
+              Lưu phiếu kiểm kê
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- MODAL 3: VARIANT HISTORY TIMELINE -->
+@if (variantHistoryModal().length > 0) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" (click)="variantHistoryModal.set([])">
+    <div class="modal-dialog modal-lg modal-dialog-centered" (click)="$event.stopPropagation()">
+      <div class="modal-content border-0 shadow-lg rounded-4">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-clock-history text-warning me-2"></i>Lịch sử biến động SKU
+            {{ variantHistoryTitle() }}
+          </h5>
+          <button type="button" class="btn-close" (click)="variantHistoryModal.set([])"></button>
+        </div>
+        <div class="modal-body small" style="max-height: 420px; overflow-y: auto">
+          <div class="history-timeline">
+            @for (h of variantHistoryModal(); track h.id) {
+              <div class="timeline-item">
+                <span class="timeline-dot"></span>
+                <div
+                  class="border rounded-3 p-2 px-3 bg-light d-flex justify-content-between align-items-center gap-2"
+                >
+                  <div>
+                    <span [class]="movementBadgeClass(h.type)" class="me-2">{{
+                      movementLabel(h.type)
+                    }}</span>
+                    <span class="font-monospace fw-semibold">{{
+                      h.receiptCode || h.orderCode || '-'
+                    }}</span>
+                    <div class="text-muted mt-1">
+                      {{ h.performedByName }} • {{ h.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+                    </div>
+                    @if (h.reason) {
+                      <div class="text-secondary">{{ h.reason }}</div>
+                    }
+                  </div>
+                  <div class="text-end">
+                    <div
+                      class="fs-6"
+                      [class.change-plus]="h.quantityChange > 0"
+                      [class.change-minus]="h.quantityChange < 0"
+                      [class.change-zero]="h.quantityChange === 0"
+                    >
+                      {{ h.quantityChange > 0 ? '+' + h.quantityChange : h.quantityChange }}
+                    </div>
+                    <small class="text-muted"
+                      >Tồn sau: <strong>{{ h.stockAfter }}</strong></small
+                    >
+                  </div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+}

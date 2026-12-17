@@ -11,147 +11,50 @@ import {
 import { ToastService } from '../../core/services/toast.service';
 
 const COMMON_GMAIL_TYPOS = new Set([
-  'gmai.com', 'gmial.com', 'gmal.com', 'gamil.com', 'gnail.com',
-  'gmail.con', 'gmail.co', 'gmail.cm', 'gmail.om', 'gmail.vn', 'gmaill.com',
+  'gmai.com',
+  'gmial.com',
+  'gmal.com',
+  'gamil.com',
+  'gnail.com',
+  'gmail.con',
+  'gmail.co',
+  'gmail.cm',
+  'gmail.om',
+  'gmail.vn',
+  'gmaill.com',
 ]);
+
+import { AuthShellComponent } from './auth-shell.component';
+import { OtpDigitsComponent, OtpDialogDirective } from './otp-digits.component';
 
 @Component({
   selector: 'app-forgot-password',
-  standalone: true,
-  imports: [FormsModule, RouterLink],
-  template: `
-    <div class="min-vh-100 d-flex align-items-center justify-content-center bg-light py-4 px-3">
-      <div class="card border-0 shadow-lg rounded-4 p-4 p-md-5 bg-white" style="max-width: 480px; width: 100%">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-          <div>
-            <h1 class="h3 fw-bold brand-font mb-1">Quên mật khẩu</h1>
-            <p class="text-muted small mb-0">Khôi phục tài khoản qua mã OTP 6 số</p>
-          </div>
-          <a routerLink="/login" class="btn btn-outline-secondary btn-sm rounded-pill">Đăng nhập</a>
-        </div>
-
-        @if (errorMsg()) {
-          <div class="alert alert-danger small py-2">{{ errorMsg() }}</div>
-        }
-
-        <!-- Step 1: Credential -->
-        @if (step() === 1) {
-          <form (ngSubmit)="sendOtp()">
-            <div class="mb-3">
-              <label class="form-label fw-semibold small">Email hoặc Số điện thoại đã đăng ký</label>
-              <input
-                type="text"
-                name="credential"
-                class="form-control"
-                [ngModel]="credential()"
-                (ngModelChange)="credential.set($event)"
-                placeholder="email@domain.com hoặc 0912000001"
-                required
-              />
-            </div>
-            <button type="submit" class="btn btn-dark-custom w-100" [disabled]="loading()">
-              @if (loading()) {
-                <span class="spinner-border spinner-border-sm me-2"></span>Đang gửi OTP...
-              } @else {
-                Gửi mã OTP
-              }
-            </button>
-          </form>
-        }
-
-        <!-- Step 2: Verify OTP -->
-        @if (step() === 2) {
-          <p class="small text-muted">
-            Nhập mã OTP 6 số đã gửi tới <strong>{{ maskedCredential() }}</strong>.
-            Còn lại: <strong class="text-danger">{{ formatSeconds(otpExpiresIn()) }}</strong>.
-          </p>
-          <form (ngSubmit)="verifyOtp()">
-            <input
-              type="text"
-              name="otp"
-              maxlength="6"
-              inputmode="numeric"
-              class="form-control form-control-lg text-center fw-bold mb-3"
-              [ngModel]="otp()"
-              (ngModelChange)="otp.set($event)"
-              placeholder="Nhập 6 chữ số OTP"
-            />
-            <button type="submit" class="btn btn-dark-custom w-100 mb-2" [disabled]="loading()">
-              Xác nhận OTP
-            </button>
-          </form>
-          <div class="text-center">
-            <button
-              type="button"
-              class="btn btn-link btn-sm text-decoration-none"
-              [disabled]="resendCooldown() > 0 || loading()"
-              (click)="resendOtp()"
-            >
-              @if (resendCooldown() > 0) {
-                Gửi lại sau {{ resendCooldown() }}s
-              } @else {
-                Gửi lại mã OTP
-              }
-            </button>
-          </div>
-        }
-
-        <!-- Step 3: Reset Password (>= 8 chars) -->
-        @if (step() === 3) {
-          <form (ngSubmit)="resetPassword()">
-            <div class="mb-3">
-              <label class="form-label fw-semibold small">Mật khẩu mới (tối thiểu 8 ký tự)</label>
-              <div class="input-group">
-                <input
-                  [type]="showPwd() ? 'text' : 'password'"
-                  name="newPassword"
-                  class="form-control"
-                  [ngModel]="newPassword()"
-                  (ngModelChange)="newPassword.set($event)"
-                  placeholder="Ít nhất 8 ký tự"
-                />
-                <button type="button" class="btn btn-outline-secondary" (click)="showPwd.set(!showPwd())">
-                  <i class="bi" [class.bi-eye]="!showPwd()" [class.bi-eye-slash]="showPwd()"></i>
-                </button>
-              </div>
-              <div class="mt-2 small d-flex justify-content-between">
-                <span class="text-muted">Độ mạnh mật khẩu:</span>
-                <span class="fw-semibold" [class]="strength().colorClass">{{ strength().label }}</span>
-              </div>
-            </div>
-
-            <div class="mb-3">
-              <label class="form-label fw-semibold small">Xác nhận mật khẩu mới</label>
-              <input
-                [type]="showPwd() ? 'text' : 'password'"
-                name="confirmPassword"
-                class="form-control"
-                [ngModel]="confirmPassword()"
-                (ngModelChange)="confirmPassword.set($event)"
-                placeholder="Nhập lại mật khẩu mới"
-              />
-            </div>
-
-            <button type="submit" class="btn btn-dark-custom w-100" [disabled]="loading()">
-              Đặt lại mật khẩu
-            </button>
-          </form>
-        }
-
-        <!-- Step 4: Done -->
-        @if (step() === 4) {
-          <div class="text-center py-3">
-            <i class="bi bi-check-circle-fill text-success display-4 mb-3 d-block"></i>
-            <h5 class="fw-bold mb-2">Đặt lại mật khẩu thành công!</h5>
-            <p class="small text-muted mb-4">Bạn có thể đăng nhập lại bằng mật khẩu mới ngay bây giờ.</p>
-            <a routerLink="/login" class="btn btn-dark-custom w-100">Đi tới trang Đăng nhập</a>
-          </div>
-        }
-      </div>
-    </div>
-  `,
+  imports: [FormsModule, RouterLink, AuthShellComponent, OtpDigitsComponent, OtpDialogDirective],
+  styleUrl: './forgot-password.component.css',
+  templateUrl: './forgot-password.component.html',
 })
 export class ForgotPasswordComponent implements OnDestroy {
+  readonly showConfirm = signal(false);
+  readonly levels = ['level-weak', 'level-medium', 'level-strong', 'level-very-strong'];
+  readonly labels = ['≥ 8 ký tự', 'Chữ hoa & thường', 'Chữ số', 'Ký tự đặc biệt'];
+  readonly criteria = computed(() => {
+    const p = this.newPassword();
+    return [
+      p.length >= 8,
+      /[a-z]/.test(p) && /[A-Z]/.test(p),
+      /[0-9]/.test(p),
+      /[^A-Za-z0-9]/.test(p),
+    ];
+  });
+  readonly score = computed(() => this.criteria().filter(Boolean).length);
+  closeOtp() {
+    if (this.loading()) return;
+    this.stopTimer();
+    this.otp.set('');
+    this.errorMsg.set(null);
+    this.step.set(1);
+  }
+
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
 
@@ -171,12 +74,7 @@ export class ForgotPasswordComponent implements OnDestroy {
   private timer: ReturnType<typeof setInterval> | null = null;
 
   readonly strength = computed(() => {
-    const p = this.newPassword();
-    let score = 0;
-    if (p.length >= 8) score++;
-    if (/[a-z]/.test(p) && /[A-Z]/.test(p)) score++;
-    if (/[0-9]/.test(p)) score++;
-    if (/[^A-Za-z0-9]/.test(p)) score++;
+    const score = this.score();
     if (score <= 1) return { label: 'YẾU', colorClass: 'text-danger' };
     if (score === 2) return { label: 'TRUNG BÌNH', colorClass: 'text-warning' };
     if (score === 3) return { label: 'MẠNH', colorClass: 'text-info' };
@@ -184,6 +82,7 @@ export class ForgotPasswordComponent implements OnDestroy {
   });
 
   sendOtp(): void {
+    if (this.loading()) return;
     this.errorMsg.set(null);
     const cred = this.credential().trim();
     if (!cred) {
@@ -209,17 +108,21 @@ export class ForgotPasswordComponent implements OnDestroy {
           this.email.set(res.email);
           this.maskedCredential.set(res.maskedCredential || res.email);
           this.step.set(2);
+          this.otp.set('');
           this.startTimer();
           this.toast.success(res.message || 'Đã gửi mã OTP đặt lại mật khẩu.');
         },
         error: (err: HttpErrorResponse) => {
           this.loading.set(false);
-          this.errorMsg.set((err.error as ApiErrorResponse)?.message || 'Không tìm thấy tài khoản.');
+          this.errorMsg.set(
+            (err.error as ApiErrorResponse)?.message || 'Không tìm thấy tài khoản.',
+          );
         },
       });
   }
 
   verifyOtp(): void {
+    if (this.loading() || !this.otpExpiresIn()) return;
     this.errorMsg.set(null);
     if (!/^\d{6}$/.test(this.otp().trim())) {
       this.errorMsg.set('Vui lòng nhập đủ 6 chữ số OTP.');
@@ -239,12 +142,15 @@ export class ForgotPasswordComponent implements OnDestroy {
         },
         error: (err: HttpErrorResponse) => {
           this.loading.set(false);
-          this.errorMsg.set((err.error as ApiErrorResponse)?.message || 'Mã OTP không đúng hoặc đã hết hạn.');
+          this.errorMsg.set(
+            (err.error as ApiErrorResponse)?.message || 'Mã OTP không đúng hoặc đã hết hạn.',
+          );
         },
       });
   }
 
   resendOtp(): void {
+    if (this.loading() || this.resendCooldown()) return;
     this.loading.set(true);
     this.errorMsg.set(null);
     this.http
@@ -254,6 +160,7 @@ export class ForgotPasswordComponent implements OnDestroy {
       .subscribe({
         next: (res) => {
           this.loading.set(false);
+          this.otp.set('');
           this.startTimer();
           this.toast.success(res.message || 'Đã gửi lại mã OTP.');
         },
@@ -265,6 +172,7 @@ export class ForgotPasswordComponent implements OnDestroy {
   }
 
   resetPassword(): void {
+    if (this.loading()) return;
     this.errorMsg.set(null);
     if (this.newPassword().length < 8) {
       this.errorMsg.set('Mật khẩu mới phải có ít nhất 8 ký tự.');
@@ -290,7 +198,9 @@ export class ForgotPasswordComponent implements OnDestroy {
         },
         error: (err: HttpErrorResponse) => {
           this.loading.set(false);
-          this.errorMsg.set((err.error as ApiErrorResponse)?.message || 'Không thể đặt lại mật khẩu.');
+          this.errorMsg.set(
+            (err.error as ApiErrorResponse)?.message || 'Không thể đặt lại mật khẩu.',
+          );
         },
       });
   }

@@ -1,0 +1,89 @@
+<div class="container py-4 py-md-5 account-page">
+  <!-- Breadcrumb -->
+  <nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb fs-7 mb-0">
+      <li class="breadcrumb-item">
+        <a routerLink="/" class="text-decoration-none text-muted">Trang chủ</a>
+      </li>
+      <li class="breadcrumb-item">
+        <a routerLink="/account" class="text-decoration-none text-muted">Tài khoản</a>
+      </li>
+      <li class="breadcrumb-item active text-dark" aria-current="page">Cài đặt bảo mật</li>
+    </ol>
+  </nav>
+
+  <div class="row g-4">
+    <aside class="col-lg-3"><app-account-menu [profile]="profile()" active="security" /></aside>
+    <section class="col-lg-9">
+      <div class="acc-card">
+        <div class="acc-head">
+          <div>
+            <h1 class="acc-title mb-1">Cài đặt bảo mật &amp; Đổi mật khẩu</h1>
+            <p class="acc-subtitle mb-0">
+              Đổi mật khẩu định kỳ giúp tăng cường an toàn cho tài khoản cá nhân của bạn.
+            </p>
+          </div>
+        </div>
+        <div class="row">
+          <div class="col-md-7">
+            @if (errorMsg()) {
+              <p class="alert alert-danger small" role="alert">{{ errorMsg() }}</p>
+            }
+            <form #passwordForm="ngForm" (ngSubmit)="passwordForm.valid && onSubmit()">
+              @for (field of fields; track field.name) {
+                <div class="mb-3">
+                  <label class="form-label acc-label" [for]="field.name">{{ field.label }} *</label>
+                  <div class="position-relative">
+                    <input
+                      [type]="visible[field.name] ? 'text' : 'password'"
+                      [id]="field.name"
+                      [name]="field.name"
+                      [autocomplete]="
+                        field.name === 'currentPassword' ? 'current-password' : 'new-password'
+                      "
+                      class="form-control form-luxury pe-5"
+                      [(ngModel)]="form[field.name]"
+                      required
+                    />
+                    <button
+                      type="button"
+                      class="btn position-absolute end-0 top-50 translate-middle-y"
+                      [attr.aria-label]="(visible[field.name] ? 'Ẩn ' : 'Hiện ') + field.label"
+                      (click)="visible[field.name] = !visible[field.name]"
+                    >
+                      <i [class]="visible[field.name] ? 'bi bi-eye-slash' : 'bi bi-eye'"></i>
+                    </button>
+                  </div>
+                </div>
+              }
+              <button class="btn btn-luxury" [disabled]="submitting() || passwordForm.invalid">
+                {{ submitting() ? 'Đang cập nhật...' : 'Cập nhật mật khẩu' }}
+              </button>
+            </form>
+          </div>
+          <div class="col-md-5 ps-md-4 border-start mt-4 mt-md-0">
+            <div class="p-3 bg-light mb-3 small">
+              <strong><i class="bi bi-shield-lock me-1"></i> Tiêu chí mật khẩu mạnh</strong>
+              <ul class="ps-3 mt-2 mb-0 text-muted">
+                <li>Độ dài tối thiểu từ 6 ký tự trở lên.</li>
+                <li>Nên phối hợp cả chữ in hoa, chữ thường và chữ số.</li>
+                <li>Không sử dụng mật khẩu trùng với thông tin cá nhân.</li>
+                <li>Không chia sẻ mật khẩu của bạn với người khác.</li>
+              </ul>
+            </div>
+            @if (profile(); as p) {
+              <div class="p-3 border text-break">
+                <div class="acc-label">Tài khoản đăng nhập</div>
+                <div class="fw-semibold small mb-2">{{ p.email }}</div>
+                <div class="acc-label">Đăng nhập gần nhất</div>
+                <div class="text-muted small">
+                  {{ (p.lastLoginAt | date: 'dd/MM/yyyy HH:mm') || 'Chưa có ghi nhận' }}
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>

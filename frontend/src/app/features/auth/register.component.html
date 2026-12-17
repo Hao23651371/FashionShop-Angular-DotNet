@@ -1,0 +1,332 @@
+<app-auth-shell [registration]="true">
+  <div class="auth-panel-container">
+    <div class="row g-0">
+      <app-lookbook [registration]="true" />
+      <div class="col-lg-6 auth-form-col">
+        <div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="auth-form-badge"
+              ><i class="bi bi-compass"></i> GIA NHẬP MAISON ATELIER</span
+            >
+            <a href="/terms#support" target="_blank" class="auth-help-link"
+              >HỖ TRỢ <i class="bi bi-arrow-up-right"></i
+            ></a>
+          </div>
+          <h2 class="auth-title mt-1">ĐĂNG KÝ TÀI KHOẢN</h2>
+          <p class="auth-subtitle mb-2">
+            Trở thành thành viên để lưu giữ kích cỡ may đo, danh sách mong muốn và tận hưởng dịch vụ
+            chăm sóc thượng hạng.
+          </p>
+
+          <form (ngSubmit)="onSendOtp()" novalidate>
+            @if (generalError()) {
+              <div class="alert alert-danger small" role="alert">{{ generalError() }}</div>
+            }
+            <div class="mb-2">
+              <label for="fullname" class="auth-label">HỌ & TÊN ĐẦY ĐỦ</label>
+              <div class="luxury-input-group" [class.is-invalid]="errors()['fullName']">
+                <span class="input-icon"><i class="bi bi-person"></i></span>
+                <input
+                  type="text"
+                  id="fullname"
+                  name="fullName"
+                  [(ngModel)]="form.fullName"
+                  placeholder="Nguyễn Hoàng Minh"
+                  required
+                  autocomplete="name"
+                />
+              </div>
+              @if (errors()['fullName']; as error) {
+                <div class="auth-field-error" role="alert">
+                  <i class="bi bi-exclamation-circle-fill"></i>{{ error }}
+                </div>
+              }
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-sm-6">
+                <label for="email" class="auth-label"
+                  >EMAIL LIÊN HỆ <span class="text-danger">*</span></label
+                >
+                <div class="luxury-input-group" [class.is-invalid]="errors()['email']">
+                  <span class="input-icon"><i class="bi bi-envelope"></i></span>
+                  <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    [(ngModel)]="form.email"
+                    placeholder="example&#64;gmail.com"
+                    required
+                    autocomplete="email"
+                  />
+                </div>
+                @if (errors()['email']; as error) {
+                  <div class="auth-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill"></i>{{ error }}
+                  </div>
+                }
+              </div>
+              <div class="col-sm-6">
+                <label for="phone" class="auth-label"
+                  >SỐ ĐIỆN THOẠI <span class="text-danger">*</span></label
+                >
+                <div class="luxury-input-group" [class.is-invalid]="errors()['phoneNumber']">
+                  <span class="input-icon"><i class="bi bi-telephone"></i></span>
+                  <input
+                    type="tel"
+                    id="phone"
+                    name="phoneNumber"
+                    [(ngModel)]="form.phoneNumber"
+                    placeholder="0901234567"
+                    required
+                    autocomplete="tel"
+                  />
+                </div>
+                @if (errors()['phoneNumber']; as error) {
+                  <div class="auth-field-error" role="alert">
+                    <i class="bi bi-exclamation-circle-fill"></i>{{ error }}
+                  </div>
+                }
+              </div>
+            </div>
+            <div class="mb-1">
+              <div class="d-flex justify-content-between">
+                <label for="regPassword" class="auth-label">MẬT KHẨU BẢO MẬT</label>
+                <span class="text-muted small" style="font-size: 0.65rem">TỐI THIỂU 6 KÝ TỰ</span>
+              </div>
+              <div class="luxury-input-group" [class.is-invalid]="errors()['password']">
+                <span class="input-icon"><i class="bi bi-lock"></i></span>
+                <input
+                  [type]="showPwd() ? 'text' : 'password'"
+                  id="regPassword"
+                  name="password"
+                  [(ngModel)]="form.password"
+                  placeholder="••••••••••••"
+                  required
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="toggle-pw-btn"
+                  aria-label="Hiện hoặc ẩn mật khẩu"
+                  [attr.aria-pressed]="showPwd()"
+                  (click)="showPwd.set(!showPwd())"
+                >
+                  <i class="bi" [class.bi-eye]="!showPwd()" [class.bi-eye-slash]="showPwd()"></i>
+                </button>
+              </div>
+              @if (errors()['password']; as error) {
+                <div class="auth-field-error" role="alert">
+                  <i class="bi bi-exclamation-circle-fill"></i>{{ error }}
+                </div>
+              }
+            </div>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <small class="text-muted" style="font-size: 0.68rem">Độ mạnh mật khẩu</small>
+              <span class="badge" style="font-size: 0.62rem" [class]="strength.css">{{
+                strength.label
+              }}</span>
+            </div>
+            <div class="mb-2">
+              <label for="confirmPassword" class="auth-label">XÁC NHẬN MẬT KHẨU</label>
+              <div class="luxury-input-group" [class.is-invalid]="errors()['confirmPassword']">
+                <span class="input-icon"><i class="bi bi-lock"></i></span>
+                <input
+                  [type]="showConfirm() ? 'text' : 'password'"
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  [(ngModel)]="form.confirmPassword"
+                  placeholder="••••••••••••"
+                  required
+                  autocomplete="new-password"
+                />
+                <button
+                  type="button"
+                  class="toggle-pw-btn"
+                  aria-label="Hiện hoặc ẩn mật khẩu"
+                  [attr.aria-pressed]="showConfirm()"
+                  (click)="showConfirm.set(!showConfirm())"
+                >
+                  <i
+                    class="bi"
+                    [class.bi-eye]="!showConfirm()"
+                    [class.bi-eye-slash]="showConfirm()"
+                  ></i>
+                </button>
+              </div>
+              @if (errors()['confirmPassword']; as error) {
+                <div class="auth-field-error" role="alert">
+                  <i class="bi bi-exclamation-circle-fill"></i>{{ error }}
+                </div>
+              }
+            </div>
+            <div class="mb-3">
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  id="termsCheck"
+                  name="termsAccepted"
+                  [(ngModel)]="form.termsAccepted"
+                  value="true"
+                  required
+                />
+                <label
+                  class="form-check-label small text-muted"
+                  for="termsCheck"
+                  style="font-size: 0.78rem"
+                >
+                  Tôi đồng ý với
+                  <a
+                    href="/terms#terms"
+                    target="_blank"
+                    class="text-dark fw-semibold text-decoration-underline"
+                    >Điều khoản dịch vụ</a
+                  >
+                  và
+                  <a
+                    href="/terms#privacy"
+                    target="_blank"
+                    class="text-dark fw-semibold text-decoration-underline"
+                    >Chính sách bảo mật</a
+                  >
+                  của Fashion Shop. <span class="text-danger">*</span>
+                </label>
+              </div>
+              @if (errors()['termsAccepted']; as error) {
+                <div class="auth-field-error" role="alert">
+                  <i class="bi bi-exclamation-circle-fill"></i>{{ error }}
+                </div>
+              }
+            </div>
+            <button type="submit" [disabled]="submitting()" class="btn-auth-primary">
+              <span>{{ submitting() ? 'ĐANG GỬI…' : 'TẠO TÀI KHOẢN' }}</span>
+              <i class="bi bi-arrow-right"></i>
+            </button>
+          </form>
+          <p class="text-center small text-muted mt-3 mb-2" style="font-size: 0.78rem">
+            Đã có tài khoản?
+            <a routerLink="/login" class="text-dark fw-bold text-decoration-underline ms-1"
+              >ĐĂNG NHẬP NGAY</a
+            >
+          </p>
+        </div>
+        <div>
+          <div class="auth-trust-bar">
+            <div class="auth-trust-item">
+              <i class="bi bi-shield-check"></i>
+              <strong>BẢO MẬT 100%</strong>
+              <small>Chuẩn mã hóa SSL</small>
+            </div>
+            <div class="auth-trust-item">
+              <i class="bi bi-award"></i>
+              <strong>ĐẶC QUYỀN HỘI VIÊN</strong>
+              <small>Tích lũy điểm may đo</small>
+            </div>
+            <div class="auth-trust-item">
+              <i class="bi bi-headset"></i>
+              <strong>ATELIER 24/7</strong>
+              <small>Trợ lý phong cách riêng</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  @if (otpModalOpen()) {
+    <dialog
+      appOtpDialog
+      class="otp-modal"
+      aria-labelledby="otpModalLabel"
+      (cancel)="$event.preventDefault(); closeOtpModal()"
+    >
+      <form (ngSubmit)="onVerifyOtp()">
+        <div class="modal-dialog modal-dialog-centered" style="max-width: 460px">
+          <div class="modal-content">
+            <div class="otp-modal-header text-center">
+              <button
+                type="button"
+                class="btn-close btn-close-white"
+                (click)="closeOtpModal()"
+                [disabled]="verifying() || resending()"
+                aria-label="Close"
+                id="btnDismissOtpModal"
+              ></button>
+              <div class="d-flex justify-content-center">
+                <div class="otp-icon-wrap">
+                  <i class="bi bi-shield-lock-fill"></i>
+                </div>
+              </div>
+              <h5
+                class="modal-title fw-bold text-uppercase text-white"
+                id="otpModalLabel"
+                style="letter-spacing: 2px; font-size: 1.15rem"
+              >
+                Xác thực tài khoản
+              </h5>
+              <p class="text-white-50 small mb-0 mt-1" style="font-size: 0.78rem">
+                Fashion Shop Atelier & Bespoke Verification
+              </p>
+            </div>
+            <div class="modal-body p-4 text-center">
+              <p class="text-muted small mb-2" style="font-size: 0.85rem; line-height: 1.5">
+                Mã xác thực gồm <strong>6 chữ số</strong> đã được gửi tới email:
+              </p>
+              <div
+                class="fw-bold text-dark mb-3 p-2 rounded-3 bg-light border"
+                id="modalTargetEmail"
+                style="word-break: break-all; font-size: 0.95rem"
+              >
+                {{ pendingEmail() }}
+              </div>
+              <app-otp-digits
+                class="otp-inputs-wrapper"
+                [(code)]="otpCode"
+                [invalid]="!!otpError()"
+                (codeChange)="otpError.set(null)"
+              />
+              @if (otpError()) {
+                <div class="otp-feedback-msg show-error" role="alert">{{ otpError() }}</div>
+              }
+              <div class="mt-3">
+                <div class="otp-timer-box">
+                  <i class="bi bi-clock-history"></i>
+                  <span>Hiệu lực mã:</span>
+                  <strong id="otpCountdownTimer" class="text-danger">{{
+                    formatSeconds(otpExpiresIn())
+                  }}</strong>
+                </div>
+              </div>
+              <div class="mt-3 small text-muted">
+                <span>Chưa nhận được mã? </span>
+                <button
+                  type="button"
+                  class="otp-resend-link ms-1"
+                  (click)="onResendOtp()"
+                  [disabled]="resendCooldown() > 0 || resending() || verifying()"
+                >
+                  Gửi lại mã
+                </button>
+                @if (resendCooldown()) {
+                  <span> (sau {{ resendCooldown() }}s)</span>
+                }
+              </div>
+              <div class="mt-4">
+                <button
+                  type="submit"
+                  [disabled]="verifying() || resending() || !otpExpiresIn()"
+                  class="btn btn-dark w-100 py-2 rounded-3 fw-bold tracking-wider"
+                  id="btnConfirmOtp"
+                  style="letter-spacing: 1px"
+                >
+                  <span>XÁC NHẬN KÍCH HOẠT</span>
+                  <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
+    </dialog>
+  }
+</app-auth-shell>

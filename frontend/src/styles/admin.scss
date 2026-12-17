@@ -177,12 +177,40 @@
 }
 
 .admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 990;
+  height: 64px;
   background: #ffffff;
   border-bottom: 1px solid #e2e8f0;
-  padding: 0.85rem 1.5rem;
 }
 
+.admin-content-container,
 .admin-content {
-  padding: 1.5rem;
   flex: 1;
+}
+
+.admin-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  z-index: 995;
+}
+
+@media (max-width: 991.98px) {
+  .admin-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-100%);
+    &.show {
+      transform: translateX(0);
+    }
+  }
+}
+
+@media (min-width: 992px) {
+  .sidebar-open-btn {
+    display: none !important;
+  }
 }

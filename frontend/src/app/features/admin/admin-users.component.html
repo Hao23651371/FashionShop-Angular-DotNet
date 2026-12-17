@@ -1,0 +1,393 @@
+<div class="catalog-page">
+  <!-- Header -->
+  <div class="catalog-heading">
+    <div>
+      <div class="breadcrumb-line">
+        <i class="bi bi-house"></i> TRANG CHỦ <span>/</span> TÀI KHOẢN &amp; PHÂN QUYỀN
+      </div>
+      <h1>Quản lý Tài khoản</h1>
+      <p>Quản trị tài khoản khách hàng, nhân viên, phân quyền vai trò và trạng thái hoạt động.</p>
+    </div>
+    <div class="catalog-actions">
+      <button type="button" class="btn catalog-primary" (click)="modalOpen.set(true)">
+        <i class="bi bi-person-plus-fill me-1"></i> Tạo tài khoản mới
+      </button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card border-0 shadow-sm p-3 h-100">
+        <i class="bi bi-people text-primary fs-4"></i
+        ><strong class="fs-4">{{ stats().totalAccounts }}</strong
+        ><small>Tổng tài khoản</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card border-0 shadow-sm p-3 h-100">
+        <i class="bi bi-person-check text-success fs-4"></i
+        ><strong class="fs-4">{{ stats().activeAccounts }}</strong
+        ><small>Hoạt động</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card border-0 shadow-sm p-3 h-100">
+        <i class="bi bi-person-lock text-danger fs-4"></i
+        ><strong class="fs-4">{{ stats().bannedAccounts }}</strong
+        ><small>Bị khóa</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card border-0 shadow-sm p-3 h-100">
+        <i class="bi bi-shield-lock text-primary fs-4"></i
+        ><strong class="fs-4">{{ stats().adminAccounts }}</strong
+        ><small>Quản trị viên</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card border-0 shadow-sm p-3 h-100">
+        <i class="bi bi-person-badge text-purple fs-4"></i
+        ><strong class="fs-4">{{ stats().staffAccounts }}</strong
+        ><small>Nhân viên</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl-2">
+      <div class="card border-0 shadow-sm p-3 h-100">
+        <i class="bi bi-person text-secondary fs-4"></i
+        ><strong class="fs-4">{{ stats().customerAccounts }}</strong
+        ><small>Khách hàng</small>
+      </div>
+    </div>
+  </div>
+  <!-- Main Panel -->
+  <section class="catalog-panel">
+    <div class="catalog-filters">
+      <label>
+        <i class="bi bi-search"></i>
+        <input
+          type="text"
+          [(ngModel)]="keyword"
+          (keyup.enter)="load(1)"
+          placeholder="Tìm theo email, họ tên hoặc ID..."
+        />
+      </label>
+      <select [(ngModel)]="roleFilter" (ngModelChange)="load(1)">
+        <option value="">Vai trò: Tất cả</option>
+        <option value="ADMIN">Quản trị viên (ADMIN)</option>
+        <option value="STAFF">Nhân viên (STAFF)</option>
+        <option value="CUSTOMER">Khách hàng (CUSTOMER)</option>
+      </select>
+      <select [(ngModel)]="statusFilter" (ngModelChange)="load(1)">
+        <option value="">Trạng thái: Tất cả</option>
+        <option value="ACTIVE">Đang hoạt động</option>
+        <option value="BANNED">Đang khóa</option>
+      </select>
+      <button type="button" class="btn catalog-primary" (click)="load(1)">
+        <i class="bi bi-filter me-1"></i> Lọc
+      </button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="catalog-table">
+        <thead>
+          <tr>
+            <th style="width: 80px">ID</th>
+            <th>TÀI KHOẢN &amp; THÔNG TIN</th>
+            <th style="width: 150px">XÁC THỰC EMAIL</th>
+            <th style="width: 170px">VAI TRÒ (PHÂN QUYỀN)</th>
+            <th style="width: 130px">TRẠNG THÁI</th>
+            <th style="width: 130px">NGÀY TẠO</th>
+            <th style="width: 140px; text-align: center">THAO TÁC</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of users(); track u.id) {
+            <tr>
+              <td>
+                <span class="sku">#{{ u.id }}</span>
+              </td>
+              <td>
+                <strong>{{ u.fullName || 'Chưa cập nhật tên' }}</strong>
+                <small
+                  >{{ u.email }}
+                  @if (u.phoneNumber) {
+                    • {{ u.phoneNumber }}
+                  }
+                </small>
+              </td>
+              <td>
+                @if (u.emailVerified) {
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">
+                    <i class="bi bi-patch-check-fill me-1"></i>Đã xác thực
+                  </span>
+                } @else {
+                  <span
+                    class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+                  >
+                    <i class="bi bi-clock me-1"></i>Chưa xác thực
+                  </span>
+                }
+              </td>
+              <td>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-purple"
+                  [disabled]="isSelf(u)"
+                  (click)="editRole(u)"
+                >
+                  {{ u.role }} <i class="bi bi-pencil"></i>
+                </button>
+              </td>
+              <td>
+                <span
+                  class="status-pill"
+                  [class.status-active]="u.status === 'ACTIVE'"
+                  [class.status-inactive]="u.status !== 'ACTIVE'"
+                >
+                  {{ u.status === 'ACTIVE' ? 'Hoạt động' : 'Đang khóa' }}
+                </span>
+              </td>
+              <td class="text-muted text-nowrap">{{ u.createdAt | date: 'dd/MM/yyyy' }}</td>
+              <td class="action-cell text-center">
+                <button
+                  type="button"
+                  [title]="u.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản'"
+                  [disabled]="isSelf(u)"
+                  (click)="toggleStatus(u)"
+                >
+                  <i
+                    class="bi"
+                    [class.bi-lock-fill]="u.status === 'ACTIVE'"
+                    [class.text-warning]="u.status === 'ACTIVE'"
+                    [class.bi-unlock-fill]="u.status !== 'ACTIVE'"
+                    [class.text-success]="u.status !== 'ACTIVE'"
+                  ></i>
+                </button>
+                <button
+                  type="button"
+                  title="Khôi phục mật khẩu mặc định"
+                  [disabled]="isSelf(u)"
+                  (click)="resetPassword(u)"
+                >
+                  <i class="bi bi-key-fill text-info"></i>
+                </button>
+                <button
+                  type="button"
+                  title="Xóa tài khoản"
+                  [disabled]="isSelf(u)"
+                  (click)="remove(u)"
+                >
+                  <i class="bi bi-trash3 text-danger"></i>
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="text-center py-5 text-muted">
+                Không có tài khoản nào phù hợp.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="catalog-footer">
+      <span
+        >Hiển thị <b>{{ users().length }}</b> trên tổng số <b>{{ totalItems() }}</b> tài khoản</span
+      >
+      <app-pagination [page]="page()" [totalPages]="totalPages()" (pageChange)="load($event)" />
+    </div>
+  </section>
+</div>
+
+<!-- Modal Create Account + Role Permission Cards (STT 75) -->
+@if (modalOpen()) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" (click)="modalOpen.set(false)">
+    <div class="modal-dialog modal-lg modal-dialog-centered" (click)="$event.stopPropagation()">
+      <div class="modal-content border-0 shadow-lg rounded-4">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-person-plus-fill text-primary me-2"></i>Tạo tài khoản &amp; Phân quyền
+          </h5>
+          <button type="button" class="btn-close" (click)="modalOpen.set(false)"></button>
+        </div>
+        <form (ngSubmit)="createUser()">
+          <div class="modal-body small">
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold"
+                  >Email đăng nhập <span class="text-danger">*</span></label
+                >
+                <input
+                  type="email"
+                  name="email"
+                  class="form-control"
+                  [(ngModel)]="form.email"
+                  required
+                  placeholder="user@fashionshop.vn"
+                />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label fw-semibold"
+                  >Mật khẩu <span class="text-danger">*</span></label
+                >
+                <input
+                  type="password"
+                  name="password"
+                  class="form-control"
+                  [(ngModel)]="form.password"
+                  required
+                  placeholder="Tối thiểu 6 ký tự"
+                />
+              </div>
+            </div>
+
+            <!-- Role Option Cards -->
+            <label class="form-label fw-semibold mb-2">Chọn vai trò &amp; phạm vi quyền hạn</label>
+            <div class="row g-2 mb-3">
+              <div class="col-md-4">
+                <div
+                  class="role-option-card h-100"
+                  [class.selected]="form.role === 'ADMIN'"
+                  (click)="form.role = 'ADMIN'"
+                >
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <i class="bi bi-shield-lock-fill text-primary fs-5"></i>
+                    <strong>Quản trị viên (ADMIN)</strong>
+                  </div>
+                  <p class="text-muted mb-0" style="font-size: 0.74rem">
+                    Toàn quyền quản lý hệ thống, tài khoản, phân quyền, kho, đơn hàng và doanh thu.
+                  </p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div
+                  class="role-option-card h-100"
+                  [class.selected]="form.role === 'STAFF'"
+                  (click)="form.role = 'STAFF'"
+                >
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <i class="bi bi-person-badge-fill text-purple fs-5"></i>
+                    <strong>Nhân viên (STAFF)</strong>
+                  </div>
+                  <p class="text-muted mb-0" style="font-size: 0.74rem">
+                    Quản lý sản phẩm, danh mục, kho, đơn hàng, voucher &amp; thống kê. Không quản lý
+                    tài khoản.
+                  </p>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div
+                  class="role-option-card h-100"
+                  [class.selected]="form.role === 'CUSTOMER'"
+                  (click)="form.role = 'CUSTOMER'"
+                >
+                  <div class="d-flex align-items-center gap-2 mb-1">
+                    <i class="bi bi-person-fill text-secondary fs-5"></i>
+                    <strong>Khách hàng (CUSTOMER)</strong>
+                  </div>
+                  <p class="text-muted mb-0" style="font-size: 0.74rem">
+                    Mua sắm, đặt hàng, theo dõi đơn và quản lý hồ sơ cá nhân trên Storefront.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="row g-3 align-items-center">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold">Trạng thái ban đầu</label>
+                <select name="status" class="form-select" [(ngModel)]="form.status">
+                  <option value="ACTIVE">Đang hoạt động (ACTIVE)</option>
+                  <option value="BANNED">Tạm khóa (BANNED)</option>
+                </select>
+              </div>
+              <div class="col-md-6 pt-md-4">
+                <div class="form-check">
+                  <input
+                    id="emailVerified"
+                    type="checkbox"
+                    name="emailVerified"
+                    class="form-check-input"
+                    [(ngModel)]="form.emailVerified"
+                  />
+                  <label for="emailVerified" class="form-check-label fw-semibold"
+                    >Đánh dấu đã xác thực Email</label
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-top bg-light">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm px-3"
+              (click)="modalOpen.set(false)"
+            >
+              Hủy
+            </button>
+            <button type="submit" class="btn catalog-primary btn-sm px-4">Tạo tài khoản</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
+
+@if (editing(); as u) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal d-block" role="dialog" aria-modal="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5>Chỉnh sửa quyền truy cập</h5>
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Đóng"
+            (click)="editing.set(null)"
+          ></button>
+        </div>
+        <div class="modal-body">
+          <h6>{{ u.fullName || u.email }}</h6>
+          <p>{{ u.email }} · {{ u.status }}</p>
+          <p>
+            Lần đăng nhập cuối {{ (u.lastLoginAt | date: 'dd/MM/yyyy HH:mm') || 'Chưa đăng nhập' }}
+          </p>
+          <div class="row g-2">
+            @for (role of roles; track role) {
+              <div class="col-sm-4">
+                <button
+                  type="button"
+                  class="role-option-card w-100 h-100 text-start"
+                  [class.selected]="draftRole === role"
+                  [attr.aria-pressed]="draftRole === role"
+                  (click)="draftRole = role"
+                >
+                  <b>{{ role }}</b><br /><small>{{
+                    role === 'ADMIN'
+                      ? 'Quản trị và phân quyền tài khoản'
+                      : role === 'STAFF'
+                        ? 'Quản lý nghiệp vụ cửa hàng'
+                        : 'Mua sắm và theo dõi đơn cá nhân'
+                  }}</small>
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-light" (click)="editing.set(null)">Hủy</button
+          ><button
+            class="btn btn-purple"
+            [disabled]="draftRole === u.role"
+            (click)="changeRole(u, draftRole)"
+          >
+            Lưu quyền
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

@@ -35,6 +35,8 @@ b.Services.AddRateLimiter(o =>
 if (OperatingSystem.IsWindows())
     PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true;
 b.Services.AddHttpClient();
+b.Services.AddSingleton<ProductIndexWorker>();
+b.Services.AddHostedService(sp => sp.GetRequiredService<ProductIndexWorker>());
 b.Services.AddDbContext<Shop>(o => o.UseNpgsql(b.Configuration.GetConnectionString("Shop") ?? "Host=localhost;Database=fashionshop;Username=postgres;Timeout=2"));
 b.Services.AddAuthentication("Bearer").AddJwtBearer(o =>
 {

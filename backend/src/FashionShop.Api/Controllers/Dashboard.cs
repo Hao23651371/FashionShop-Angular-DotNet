@@ -123,7 +123,7 @@ public sealed partial class CatalogController
             };
         }).ToList();
         var t = monthlyProgressList[m - 1];
-        var topProducts = SoldItems(current.Where(Counted)).GroupBy(x => x.Product.Id).OrderByDescending(g => g.Sum(x => x.Item.Quantity)).Take(5).Select((g, i) =>
+        var topProducts = SoldItems(current.Where(Counted)).GroupBy(x => x.Product.Id).OrderByDescending(g => g.Sum(x => x.Amount)).ThenBy(g => g.Key).Take(5).Select((g, i) =>
         {
             var x = g.First();
             var revenue = g.Sum(z => z.Amount);
@@ -164,7 +164,7 @@ public sealed partial class CatalogController
             successfulOrders,
             ordersGrowthRate,
             ordersGrowthRateText = ordersGrowthRate + "%",
-            fulfillmentRate = Ratio(current.Count(o => o.Status == "COMPLETED"), current.Count),
+            fulfillmentRate = Ratio(all.Count(o => o.Status == "COMPLETED"), all.Count),
             topProducts,
             totalTopProductsSold = topProducts.Sum(p => p.soldQuantity),
             chartLabels = monthlyProgressList.Select(x => x.monthLabel),

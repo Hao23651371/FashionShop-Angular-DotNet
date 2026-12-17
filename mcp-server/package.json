@@ -1,0 +1,16 @@
+{
+  "name": "fashionshop-mcp-server",
+  "version": "1.0.0",
+  "description": "MCP Server for FashionShop Admin AI Copilot",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test contract.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.6.1",
+    "dotenv": "^16.4.7",
+    "zod": "^3.24.2"
+  }
+}

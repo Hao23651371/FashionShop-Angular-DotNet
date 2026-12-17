@@ -1,0 +1,13 @@
+.addr-option input:focus-visible + .addr-card,
+.pay-option input:focus-visible + .pay-card {
+  outline: 2px solid #121212;
+  outline-offset: 3px;
+}
+.addr-card,
+.coupon-chip,
+.sum-info {
+  overflow-wrap: anywhere;
+}
+.coupon-row input {
+  min-width: 0;
+}

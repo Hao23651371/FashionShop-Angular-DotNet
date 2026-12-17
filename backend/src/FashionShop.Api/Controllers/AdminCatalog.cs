@@ -47,6 +47,7 @@ public sealed partial class CatalogController
             foreach (var p in Db.Products.Where(x => x.CategoryId == c.Id))
                 p.Status = "INACTIVE";
         Db.SaveChanges();
+        HttpContext.RequestServices.GetRequiredService<ProductIndexWorker>().Schedule(c.Id, category: true);
         return CategoryRow(c);
     }
 
@@ -66,11 +67,17 @@ public sealed partial class CatalogController
     public object AdminProducts(string? keyword, long? categoryId, string? status, string? stock)
     {
         var rows = Db.Products.OrderByDescending(p => p.Id).Select(p => new { p, n = Db.ProductVariants.Where(v => v.ProductId == p.Id && v.Status == "ACTIVE").Sum(v => v.StockQuantity) }).ToList();
-        var filtered = rows.Where(x => (categoryId == null || categoryId == x.p.CategoryId) && (status is null or "ALL" || x.p.Status == status) && (stock is null or "ALL" || Level(x.n) == stock) && Fold(x.p.Name).Contains(Fold(keyword ?? "")));
+        var search = Fold(keyword ?? "");
+        var skuMatches = search.Length == 0 ? new HashSet<long>() : Db.ProductVariants
+            .Select(v => new { v.ProductId, v.Sku }).AsEnumerable()
+            .Where(v => Fold(v.Sku ?? "").Contains(search)).Select(v => v.ProductId).ToHashSet();
+        var filtered = rows.Where(x => (categoryId == null || categoryId == x.p.CategoryId) && (status is null or "ALL" || x.p.Status == status) && (stock is null or "ALL" || Level(x.n) == stock) && (Fold(x.p.Name).Contains(search) || skuMatches.Contains(x.p.Id)));
         return new
         {
             paged = Page(filtered.Select(x => Card(x.p))),
             totalProducts = rows.Count,
+            visibleCategories = Db.Categories.Count(c => c.Status == "VISIBLE"),
+            inventoryValue = rows.Sum(x => x.n * x.p.Price),
             activeProducts = rows.Count(x => x.p.Status == "ACTIVE"),
             inactiveProducts = rows.Count(x => x.p.Status == "INACTIVE"),
             lowStockCount = rows.Count(x => x.n < 5),
@@ -154,7 +161,7 @@ public sealed partial class CatalogController
         {
             var parts = pair.Split("___");
             Check(parts.Length == 2 && r.Sizes.Contains(parts[0]) && r.Colors.Contains(parts[1]) && parts.All(s => !string.IsNullOrWhiteSpace(s)));
-            var v = old.SingleOrDefault(x => x.Size == parts[0] && x.Color == parts[1]);
+            var v = old.SingleOrDefault(x => x.Size.Equals(parts[0], StringComparison.OrdinalIgnoreCase) && x.Color.Equals(parts[1], StringComparison.OrdinalIgnoreCase));
             if (v == null)
             {
                 v = new()
@@ -173,6 +180,7 @@ public sealed partial class CatalogController
 
         Db.SaveChanges();
         tx.Commit();
+        HttpContext.RequestServices.GetRequiredService<ProductIndexWorker>().Schedule(p.Id);
         return new
         {
             p.Id,
@@ -190,6 +198,7 @@ public sealed partial class CatalogController
         Check(Get(Db.Categories.Find(p.CategoryId)).Status == "VISIBLE");
         p.Status = p.Status == "ACTIVE" ? "INACTIVE" : "ACTIVE";
         Db.SaveChanges();
+        HttpContext.RequestServices.GetRequiredService<ProductIndexWorker>().Schedule(p.Id);
         return Card(p);
     }
 
@@ -207,6 +216,7 @@ public sealed partial class CatalogController
         Db.Remove(Get(Db.Products.Find(id)));
         Db.SaveChanges();
         tx.Commit();
+        HttpContext.RequestServices.GetRequiredService<ProductIndexWorker>().Schedule(id);
         return Done();
     }
 }

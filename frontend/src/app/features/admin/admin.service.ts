@@ -108,6 +108,7 @@ export class AdminService {
     stockStatus?: string;
   }): Observable<{
     paged: PagedResponse<InventoryVariantRowDto>;
+    inventoryValue: number;
     totalVariants: number;
     totalStockQuantity: number;
     outOfStockCount: number;

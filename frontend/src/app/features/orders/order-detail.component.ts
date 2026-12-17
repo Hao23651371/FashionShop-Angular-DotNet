@@ -1,177 +1,185 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { ApiErrorResponse, OrderDetailResponse } from '../../core/models/api.models';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { ToastService } from '../../core/services/toast.service';
-import { OrderStatusBadgeComponent } from '../../shared/components/order-status-badge.component';
 import { OrderService } from './order.service';
 
 @Component({
   selector: 'app-order-detail',
   standalone: true,
-  imports: [RouterLink, FormsModule, DecimalPipe, DatePipe, OrderStatusBadgeComponent],
+  imports: [RouterLink, DecimalPipe, DatePipe],
   template: `
-    <div class="container py-4 py-md-5" style="max-width: 960px">
-      <div class="mb-3">
-        <a routerLink="/orders" class="text-decoration-none text-muted small">
-          <i class="bi bi-arrow-left me-1"></i>Quay lại danh sách đơn hàng
-        </a>
-      </div>
+    <div class="container py-4 py-md-5 orders-page">
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb fs-7 mb-0">
+          <li class="breadcrumb-item"><a routerLink="/" class="text-decoration-none text-muted">Trang chủ</a></li>
+          <li class="breadcrumb-item"><a routerLink="/orders" class="text-decoration-none text-muted">Đơn hàng của tôi</a></li>
+          <li class="breadcrumb-item active text-dark" aria-current="page">{{ order()?.orderCode || '...' }}</li>
+        </ol>
+      </nav>
 
-      @if (loading()) {
-        <div class="custom-card p-5 text-center text-muted">
-          <div class="spinner-border spinner-border-sm me-2"></div>Đang tải chi tiết đơn hàng...
-        </div>
-      } @else if (order(); as o) {
-        <div class="custom-card p-4 mb-4">
-          <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 pb-3 mb-3 border-bottom">
-            <div>
-              <h1 class="h4 fw-bold brand-font mb-1">Đơn hàng {{ o.orderCode }}</h1>
-              <div class="small text-muted">Đặt lúc {{ o.createdAt | date: 'dd/MM/yyyy HH:mm' }}</div>
-            </div>
-            <div class="d-flex align-items-center gap-2">
-              <app-order-status-badge [status]="o.status" />
-              @if (o.paymentMethod === 'E_WALLET' && o.paymentStatus === 'UNPAID' && o.status === 'PENDING') {
-                <a [routerLink]="['/checkout/payment', o.id]" class="btn btn-primary btn-sm">
-                  Thanh toán Ví điện tử
-                </a>
+      <div class="row g-4">
+        <!-- LEFT ACCOUNT SIDEBAR (1:1 legacy order-detail.html) -->
+        <aside class="col-lg-3">
+          <div class="acc-card acc-menu">
+            <div class="acc-label mb-2 pb-2 border-bottom">Danh mục tài khoản</div>
+            <a routerLink="/account"><i class="bi bi-person"></i> Thông tin cá nhân</a>
+            <a routerLink="/orders" class="active"><i class="bi bi-bag-check"></i> Đơn hàng của tôi</a>
+            <a routerLink="/account" [queryParams]="{ tab: 'address' }">
+              <i class="bi bi-geo-alt"></i> Sổ địa chỉ
+            </a>
+            <a routerLink="/wishlist">
+              <i class="bi bi-heart"></i> Sản phẩm yêu thích
+              @if ((auth.currentUser()?.wishlistCount ?? 0) > 0) {
+                <span class="count">{{ auth.currentUser()?.wishlistCount }}</span>
               }
+            </a>
+            <a routerLink="/account/security"><i class="bi bi-lock"></i> Cài đặt bảo mật</a>
+            <hr class="my-2" />
+            <button type="button" class="acc-menu-btn text-danger" (click)="logout()">
+              <i class="bi bi-box-arrow-right"></i> Đăng xuất
+            </button>
+          </div>
+        </aside>
+
+        <!-- RIGHT CONTENT -->
+        <section class="col-lg-9">
+          @if (loading()) {
+            <div class="od-empty">
+              <div class="spinner-border spinner-border-sm me-2"></div>Đang tải chi tiết đơn hàng...
+            </div>
+          } @else if (order(); as o) {
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
+              <div>
+                <h1 class="acc-title mb-1">Đơn {{ o.orderCode }}</h1>
+                <p class="acc-subtitle">
+                  Đặt lúc {{ o.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+                </p>
+              </div>
+              <span class="od-pill" [class]="'od-' + o.status.toLowerCase()">
+                {{ statusLabel(o.status) }}
+              </span>
+            </div>
+
+            <!-- E-Wallet Pending Payment Notice -->
+            @if (o.status === 'PENDING' && o.paymentMethod === 'E_WALLET' && o.paymentStatus === 'UNPAID') {
+              <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 rounded-0">
+                <span>Đơn hàng đang chờ thanh toán bằng ví điện tử.</span>
+                <a class="od-btn primary" [routerLink]="['/checkout/payment', o.id]">Thanh toán ngay</a>
+              </div>
+            }
+
+            <!-- Products Card -->
+            <div class="od-card">
+              <div class="od-card-head"><b>Sản phẩm</b></div>
+
+              @for (it of o.items; track it.id) {
+                <div class="od-item">
+                  <div class="od-thumb">
+                    @if (it.imageUrl) {
+                      <img [src]="it.imageUrl" [alt]="it.productName" loading="lazy" />
+                    } @else {
+                      <i class="bi bi-image"></i>
+                    }
+                  </div>
+                  <div>
+                    <div class="od-item-name">{{ it.productName }}</div>
+                    <div class="od-item-meta">{{ it.color }} / {{ it.size }}</div>
+                    <div class="od-item-meta">{{ it.unitPrice | number: '1.0-0' }} ₫ x {{ it.quantity }}</div>
+                  </div>
+                  <div class="od-item-price fw-semibold">{{ it.lineSubtotal | number: '1.0-0' }} ₫</div>
+                </div>
+              }
+
+              <div class="px-3 pb-3 pt-2">
+                <div class="od-sum-line">
+                  <span>Tạm tính</span>
+                  <span>{{ o.subtotal | number: '1.0-0' }} ₫</span>
+                </div>
+                <div class="od-sum-line">
+                  <span>Giảm giá @if (o.couponCode) { ({{ o.couponCode }}) }</span>
+                  <span>− {{ o.discountAmount | number: '1.0-0' }} ₫</span>
+                </div>
+                <div class="od-sum-line">
+                  <span>Phí vận chuyển</span>
+                  <span>{{ o.shippingFee | number: '1.0-0' }} ₫</span>
+                </div>
+                <div class="od-sum-line total">
+                  <span>Tổng thanh toán</span>
+                  <span>{{ o.totalAmount | number: '1.0-0' }} ₫</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Shipping & Payment Cards -->
+            <div class="row g-3">
+              <div class="col-md-6">
+                <div class="acc-card od-info h-100 mb-0">
+                  <div class="acc-label mb-2">Giao hàng</div>
+                  <p class="fw-semibold">{{ o.recipientName }}</p>
+                  <p>{{ o.recipientPhone }}</p>
+                  <p>{{ o.shippingAddress }}</p>
+                  @if (o.note) {
+                    <p class="text-muted small mb-0">Ghi chú: {{ o.note }}</p>
+                  }
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="acc-card od-info h-100 mb-0">
+                  <div class="acc-label mb-2">Thanh toán</div>
+                  <p>{{ payMethodLabel(o.paymentMethod) }}</p>
+                  <p [class.text-success]="o.paymentStatus === 'PAID'" [class.text-danger]="o.paymentStatus === 'FAILED'">
+                    {{ payStatusLabel(o.paymentStatus) }}
+                  </p>
+                  @if (o.paidAt) {
+                    <p class="text-muted small mb-0">
+                      Thanh toán lúc {{ o.paidAt | date: 'dd/MM/yyyy HH:mm' }}
+                    </p>
+                  }
+                  @if (o.cancelReason) {
+                    <p class="text-danger small mb-0">Lý do hủy: {{ o.cancelReason }}</p>
+                  }
+                </div>
+              </div>
+            </div>
+
+            @if (o.paymentMethod === 'BANK_TRANSFER' && o.paymentStatus === 'UNPAID' && o.status !== 'CANCELLED' && o.bankQrUrl) {
+              <div class="acc-card mt-3 text-center">
+                <div class="acc-label mb-2">Quét mã VietQR để hoàn tất chuyển khoản</div>
+                <img [src]="o.bankQrUrl" alt="VietQR" class="img-fluid border bg-white p-2" style="max-width: 220px" />
+              </div>
+            }
+
+            <!-- Actions -->
+            <div class="od-actions mt-4">
+              <a class="od-btn" routerLink="/orders">
+                <i class="bi bi-arrow-left me-1"></i> Danh sách đơn hàng
+              </a>
               @if (o.canCancel) {
-                <button type="button" class="btn btn-outline-danger btn-sm" (click)="cancelModalOpen.set(true)">
-                  Hủy đơn hàng
-                </button>
+                <button type="button" class="od-btn danger" (click)="cancelOrder(o)">Hủy đơn</button>
               }
-            </div>
-          </div>
-
-          @if (o.status === 'CANCELLED' && o.cancelReason) {
-            <div class="alert alert-danger small py-2 mb-3">
-              <strong>Lý do hủy:</strong> {{ o.cancelReason }}
             </div>
           }
-
-          <div class="row g-4 small">
-            <div class="col-md-6">
-              <div class="fw-bold text-uppercase text-muted mb-2">Thông tin giao hàng</div>
-              <div class="fw-semibold">{{ o.recipientName }} • {{ o.recipientPhone }}</div>
-              <div class="text-muted">{{ o.shippingAddress }}</div>
-              @if (o.note) {
-                <div class="text-muted mt-1">Ghi chú: {{ o.note }}</div>
-              }
-            </div>
-            <div class="col-md-6">
-              <div class="fw-bold text-uppercase text-muted mb-2">Thanh toán</div>
-              <div>Phương thức: <strong>{{ o.paymentMethod }}</strong></div>
-              <div>Trạng thái tiền: <strong>{{ o.paymentStatus }}</strong></div>
-              @if (o.paidAt) {
-                <div class="text-success">Đã thanh toán lúc {{ o.paidAt | date: 'dd/MM/yyyy HH:mm' }}</div>
-              }
-            </div>
-          </div>
-
-          @if (o.paymentMethod === 'BANK_TRANSFER' && o.paymentStatus === 'UNPAID' && o.status !== 'CANCELLED' && o.bankQrUrl) {
-            <div class="mt-4 p-3 bg-light border rounded-3 text-center">
-              <div class="small fw-semibold mb-2">Quét mã VietQR để hoàn tất thanh toán chuyển khoản</div>
-              <img [src]="o.bankQrUrl" alt="VietQR" class="img-fluid rounded border bg-white p-2" style="max-width: 220px" />
-            </div>
-          }
-        </div>
-
-        <!-- Items -->
-        <div class="custom-card p-4">
-          <h2 class="h6 fw-bold text-uppercase mb-3">Sản phẩm đã đặt</h2>
-          <div class="table-responsive">
-            <table class="table align-middle small mb-0">
-              <thead class="table-light">
-                <tr>
-                  <th>Sản phẩm</th>
-                  <th>Phân loại</th>
-                  <th class="text-end">Đơn giá</th>
-                  <th class="text-center">SL</th>
-                  <th class="text-end">Thành tiền</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (item of o.items; track item.id) {
-                  <tr>
-                    <td class="fw-semibold">{{ item.productName }}</td>
-                    <td class="text-muted">{{ item.color }} / {{ item.size }}</td>
-                    <td class="text-end">{{ item.unitPrice | number: '1.0-0' }}đ</td>
-                    <td class="text-center">{{ item.quantity }}</td>
-                    <td class="text-end fw-semibold">{{ item.lineSubtotal | number: '1.0-0' }}đ</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-
-          <div class="border-top mt-3 pt-3 ms-auto" style="max-width: 320px">
-            <div class="d-flex justify-content-between small mb-1">
-              <span class="text-muted">Tạm tính</span>
-              <span>{{ o.subtotal | number: '1.0-0' }}đ</span>
-            </div>
-            <div class="d-flex justify-content-between small mb-1">
-              <span class="text-muted">Giảm giá {{ o.couponCode ? '(' + o.couponCode + ')' : '' }}</span>
-              <span class="text-success">-{{ o.discountAmount | number: '1.0-0' }}đ</span>
-            </div>
-            <div class="d-flex justify-content-between small mb-2">
-              <span class="text-muted">Phí vận chuyển</span>
-              <span>{{ o.shippingFee | number: '1.0-0' }}đ</span>
-            </div>
-            <div class="d-flex justify-content-between fw-bold border-top pt-2">
-              <span>Tổng thanh toán</span>
-              <span class="text-danger fs-5">{{ o.totalAmount | number: '1.0-0' }}đ</span>
-            </div>
-          </div>
-        </div>
-      }
-    </div>
-
-    <!-- Self-cancel Modal -->
-    @if (cancelModalOpen()) {
-      <div class="modal-backdrop fade show"></div>
-      <div class="modal fade show d-block" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header border-0 pb-0">
-              <h5 class="modal-title fw-bold">Hủy đơn hàng</h5>
-              <button type="button" class="btn-close" (click)="cancelModalOpen.set(false)"></button>
-            </div>
-            <div class="modal-body">
-              <p class="small text-muted">
-                Bạn chỉ có thể tự hủy khi đơn đang ở trạng thái <strong>Chờ xác nhận</strong>. Tồn kho và lượt mã giảm giá sẽ được hoàn lại tự động.
-              </p>
-              <textarea
-                rows="2"
-                class="form-control"
-                [(ngModel)]="cancelReason"
-                placeholder="Nhập lý do hủy đơn (tùy chọn)..."
-              ></textarea>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-              <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancelModalOpen.set(false)">Đóng</button>
-              <button type="button" class="btn btn-danger btn-sm" [disabled]="cancelling()" (click)="submitCancel()">
-                @if (cancelling()) { Đang hủy... } @else { Xác nhận hủy đơn }
-              </button>
-            </div>
-          </div>
-        </div>
+        </section>
       </div>
-    }
+    </div>
   `,
 })
 export class OrderDetailComponent implements OnInit {
+  readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly orderService = inject(OrderService);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmDialogService);
 
   readonly loading = signal(true);
   readonly order = signal<OrderDetailResponse | null>(null);
-  readonly cancelModalOpen = signal(false);
-  readonly cancelling = signal(false);
-  cancelReason = '';
 
   ngOnInit(): void {
     const id = Number(this.route.snapshot.paramMap.get('id'));
@@ -192,21 +200,60 @@ export class OrderDetailComponent implements OnInit {
     });
   }
 
-  submitCancel(): void {
-    const o = this.order();
-    if (!o) return;
-    this.cancelling.set(true);
-    this.orderService.cancelOrder(o.id, this.cancelReason).subscribe({
+  async cancelOrder(o: OrderDetailResponse): Promise<void> {
+    const ok = await this.confirm.confirm({
+      title: 'Hủy đơn hàng?',
+      message: `Bạn có chắc chắn muốn hủy đơn ${o.orderCode}? Thao tác không thể hoàn tác.`,
+      confirmText: 'Hủy đơn',
+      cancelText: 'Không hủy',
+      variant: 'danger',
+    });
+    if (!ok) return;
+
+    this.orderService.cancelOrder(o.id, 'Khách hàng tự hủy đơn').subscribe({
       next: (updated) => {
-        this.cancelling.set(false);
-        this.cancelModalOpen.set(false);
         this.order.set(updated);
         this.toast.success('Đã hủy đơn hàng thành công.');
       },
-      error: (err: HttpErrorResponse) => {
-        this.cancelling.set(false);
-        this.toast.error((err.error as ApiErrorResponse)?.message || 'Không thể hủy đơn hàng.');
-      },
+      error: (err: HttpErrorResponse) =>
+        this.toast.error((err.error as ApiErrorResponse)?.message || 'Không thể hủy đơn hàng.'),
+    });
+  }
+
+  statusLabel(status: string): string {
+    switch (status) {
+      case 'PENDING':
+        return 'Chờ xác nhận';
+      case 'CONFIRMED':
+        return 'Đã xác nhận';
+      case 'SHIPPING':
+        return 'Đang giao';
+      case 'COMPLETED':
+        return 'Hoàn thành';
+      case 'CANCELLED':
+        return 'Đã hủy';
+      default:
+        return status;
+    }
+  }
+
+  payMethodLabel(m: string): string {
+    if (m === 'COD') return 'Thanh toán khi nhận hàng (COD)';
+    if (m === 'BANK_TRANSFER') return 'Chuyển khoản ngân hàng';
+    if (m === 'E_WALLET') return 'Ví điện tử';
+    return m;
+  }
+
+  payStatusLabel(s: string): string {
+    if (s === 'PAID') return 'Đã thanh toán';
+    if (s === 'FAILED') return 'Thanh toán thất bại';
+    return 'Chưa thanh toán';
+  }
+
+  logout(): void {
+    this.auth.logout().subscribe(() => {
+      this.toast.info('Đã đăng xuất.');
+      void this.router.navigate(['/']);
     });
   }
 }

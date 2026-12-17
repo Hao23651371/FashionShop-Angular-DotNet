@@ -1,0 +1,6 @@
+.stat-value {
+  overflow-wrap: anywhere;
+}
+.stat-card .stat-value {
+  font-size: clamp(18px, 1.7vw, 28px);
+}

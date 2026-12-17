@@ -1,6 +1,6 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminCouponDto, ApiErrorResponse } from '../../core/models/api.models';
 import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
@@ -10,141 +10,33 @@ import { AdminService } from './admin.service';
 @Component({
   selector: 'app-admin-coupons',
   standalone: true,
-  imports: [FormsModule, DecimalPipe],
-  template: `
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-      <div>
-        <h1 class="h4 fw-bold mb-1">Quản lý Mã giảm giá (Coupons)</h1>
-        <small class="text-muted">Tạo voucher giảm %, tiền cố định, freeship &amp; xuất báo cáo Excel</small>
-      </div>
-      <div class="d-flex gap-2">
-        <button type="button" class="btn btn-outline-success btn-sm" (click)="exportExcel()">
-          <i class="bi bi-file-earmark-excel me-1"></i>Xuất Excel
-        </button>
-        <button type="button" class="btn btn-dark btn-sm" (click)="openCreate()">
-          <i class="bi bi-plus-lg me-1"></i>Tạo mã giảm giá
-        </button>
-      </div>
-    </div>
-
-    <div class="custom-card overflow-hidden">
-      <div class="table-responsive">
-        <table class="table table-hover align-middle small mb-0">
-          <thead class="table-light">
-            <tr>
-              <th>Mã</th>
-              <th>Chương trình</th>
-              <th>Loại &amp; Mức giảm</th>
-              <th class="text-center">Đã dùng / Tổng</th>
-              <th class="text-center">Trạng thái</th>
-              <th class="text-end">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (c of coupons(); track c.id) {
-              <tr>
-                <td class="font-monospace fw-bold">{{ c.code }}</td>
-                <td>
-                  <div class="fw-semibold">{{ c.name }}</div>
-                  <small class="text-muted">{{ c.targetCustomerType }} {{ c.applicableCategoryName ? '• ' + c.applicableCategoryName : '' }}</small>
-                </td>
-                <td>
-                  <span class="badge bg-light text-dark border me-1">{{ c.discountType }}</span>
-                  <strong>{{ c.discountValue | number: '1.0-0' }}{{ c.discountType === 'PERCENT' ? '%' : 'đ' }}</strong>
-                </td>
-                <td class="text-center">{{ c.usedCount }} / {{ c.quantity }}</td>
-                <td class="text-center">
-                  <span class="badge rounded-pill" [class.bg-success-subtle]="c.computedStatus === 'ACTIVE'" [class.text-success]="c.computedStatus === 'ACTIVE'" [class.bg-secondary-subtle]="c.computedStatus !== 'ACTIVE'" [class.text-secondary]="c.computedStatus !== 'ACTIVE'">
-                    {{ c.computedStatus }}
-                  </span>
-                </td>
-                <td class="text-end">
-                  <div class="btn-group btn-group-sm">
-                    <button type="button" class="btn btn-outline-primary" (click)="toggle(c)">Bật/Tắt</button>
-                    <button type="button" class="btn btn-outline-danger" (click)="remove(c)">Xóa</button>
-                  </div>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-
-    @if (modalOpen()) {
-      <div class="modal-backdrop fade show"></div>
-      <div class="modal fade show d-block" tabindex="-1">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header border-0 pb-0">
-              <h5 class="modal-title fw-bold">Tạo mã giảm giá mới</h5>
-              <button type="button" class="btn-close" (click)="modalOpen.set(false)"></button>
-            </div>
-            <form (ngSubmit)="create()">
-              <div class="modal-body small">
-                <div class="row g-2 mb-2">
-                  <div class="col-5">
-                    <label class="form-label fw-semibold">Mã code</label>
-                    <input type="text" name="code" class="form-control form-control-sm text-uppercase" [(ngModel)]="form.code" required />
-                  </div>
-                  <div class="col-7">
-                    <label class="form-label fw-semibold">Tên chương trình</label>
-                    <input type="text" name="name" class="form-control form-control-sm" [(ngModel)]="form.name" required />
-                  </div>
-                </div>
-                <div class="row g-2 mb-2">
-                  <div class="col-4">
-                    <label class="form-label fw-semibold">Loại</label>
-                    <select name="discountType" class="form-select form-select-sm" [(ngModel)]="form.discountType">
-                      <option value="PERCENT">%</option>
-                      <option value="FIXED_AMOUNT">Cố định</option>
-                      <option value="FREESHIP">Freeship</option>
-                    </select>
-                  </div>
-                  <div class="col-4">
-                    <label class="form-label fw-semibold">Mức giảm</label>
-                    <input type="number" name="discountValue" class="form-control form-control-sm" [(ngModel)]="form.discountValue" />
-                  </div>
-                  <div class="col-4">
-                    <label class="form-label fw-semibold">Số lượng</label>
-                    <input type="number" name="quantity" class="form-control form-control-sm" min="1" [(ngModel)]="form.quantity" />
-                  </div>
-                </div>
-                <div class="row g-2">
-                  <div class="col-6">
-                    <label class="form-label fw-semibold">Bắt đầu</label>
-                    <input type="datetime-local" name="startDate" class="form-control form-control-sm" [(ngModel)]="form.startDate" required />
-                  </div>
-                  <div class="col-6">
-                    <label class="form-label fw-semibold">Kết thúc</label>
-                    <input type="datetime-local" name="endDate" class="form-control form-control-sm" [(ngModel)]="form.endDate" required />
-                  </div>
-                </div>
-              </div>
-              <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-outline-secondary btn-sm" (click)="modalOpen.set(false)">Hủy</button>
-                <button type="submit" class="btn btn-dark btn-sm">Tạo mã</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-    }
-  `,
+  imports: [FormsModule, DecimalPipe, DatePipe],
+  templateUrl: './admin-coupons.component.html',
+  styleUrl: './admin-coupons.component.css',
 })
 export class AdminCouponsComponent implements OnInit {
   private readonly admin = inject(AdminService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmDialogService);
+  private readonly platformId = inject(PLATFORM_ID);
 
   readonly coupons = signal<AdminCouponDto[]>([]);
+  readonly statusTab = signal<'ALL' | 'ACTIVE' | 'UPCOMING' | 'PAUSED' | 'EXPIRED'>('ALL');
   readonly modalOpen = signal(false);
+  readonly editingId = signal<number | null>(null);
 
-  form = {
+  searchKeyword = signal('');
+  typeFilter = signal('');
+
+  form: any = {
     code: '',
+    categoryId: null,
+    description: '',
     name: '',
     discountType: 'PERCENT',
     discountValue: 10,
+    maxDiscount: null,
+    minOrderValue: null,
     quantity: 100,
     perUserLimit: 1,
     targetCustomerType: 'ALL',
@@ -152,25 +44,113 @@ export class AdminCouponsComponent implements OnInit {
     endDate: '',
   };
 
+  readonly activeCount = computed(
+    () => this.coupons().filter((c) => c.computedStatus === 'ACTIVE').length,
+  );
+  readonly totalUsedCount = computed(() =>
+    this.coupons().reduce((sum, c) => sum + (c.usedCount || 0), 0),
+  );
+  readonly totalDiscountAmount = computed(() =>
+    this.coupons().reduce((sum, c) => sum + (c.totalDiscountAmount || 0), 0),
+  );
+
+  readonly filteredCoupons = computed(() => {
+    const tab = this.statusTab();
+    const q = this.searchKeyword().trim().toLowerCase();
+    const t = this.typeFilter();
+    return this.coupons().filter((c) => {
+      if (tab !== 'ALL' && c.computedStatus !== tab) return false;
+      if (t && c.discountType !== t) return false;
+      if (q && !c.code.toLowerCase().includes(q) && !c.name.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  });
+
+  readonly categories = signal<{ id: number; name: string }[]>([]);
+  readonly revenue = signal(0);
   ngOnInit(): void {
+    this.admin.getProductFormMeta('edit').subscribe({
+      next: (res) => this.categories.set(res.categories),
+      error: () => this.toast.error('Không tải được danh mục.'),
+    });
     this.load();
+  }
+
+  countByStatus(st: string): number {
+    return this.coupons().filter((c) => c.computedStatus === st).length;
+  }
+
+  usagePercent(c: AdminCouponDto): number {
+    if (!c.quantity) return 0;
+    return Math.min(100, Math.round(((c.usedCount || 0) / c.quantity) * 100));
+  }
+
+  discountTypeLabel(t: string): string {
+    if (t === 'PERCENT') return 'Giảm theo %';
+    if (t === 'FREESHIP') return 'Miễn phí ship';
+    return 'Giảm tiền cố định';
+  }
+
+  statusLabel(st: string): string {
+    switch (st) {
+      case 'ACTIVE':
+        return 'Đang hoạt động';
+      case 'UPCOMING':
+        return 'Sắp diễn ra';
+      case 'PAUSED':
+        return 'Tạm dừng';
+      default:
+        return 'Hết hạn';
+    }
+  }
+
+  statusPillClass(st: string): string {
+    switch (st) {
+      case 'ACTIVE':
+        return 'status-active';
+      case 'UPCOMING':
+        return 'status-upcoming';
+      case 'PAUSED':
+        return 'status-paused';
+      default:
+        return 'status-expired';
+    }
   }
 
   load(): void {
     this.admin.getCoupons().subscribe({
-      next: (res) => this.coupons.set(res.coupons),
+      next: (res) => {
+        this.coupons.set(res.coupons || []);
+        this.revenue.set(res.stats.totalRevenueGenerated);
+      },
       error: () => this.toast.error('Không thể tải danh sách mã giảm giá.'),
     });
   }
 
+  async copyCode(code: string) {
+    if (!isPlatformBrowser(this.platformId)) return;
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {
+      this.toast.error('Không sao chép được mã.');
+      return;
+    }
+    this.toast.success(`Đã sao chép mã ${code}`);
+  }
+
   openCreate(): void {
-    const now = new Date();
+    const now = new Date(Date.now() + 7 * 3600000);
     const nextMonth = new Date(now.getTime() + 30 * 86400000);
+    this.editingId.set(null);
     this.form = {
       code: '',
+      categoryId: null,
+      description: '',
       name: '',
       discountType: 'PERCENT',
       discountValue: 10,
+      maxDiscount: null,
+      minOrderValue: null,
       quantity: 100,
       perUserLimit: 1,
       targetCustomerType: 'ALL',
@@ -180,14 +160,37 @@ export class AdminCouponsComponent implements OnInit {
     this.modalOpen.set(true);
   }
 
-  create(): void {
-    this.admin.createCoupon(this.form).subscribe({
+  openEdit(c: AdminCouponDto): void {
+    this.editingId.set(c.id);
+    this.form = {
+      code: c.code,
+      categoryId: c.applicableCategoryId,
+      description: c.description,
+      name: c.name,
+      discountType: c.discountType,
+      discountValue: c.discountValue,
+      maxDiscount: c.maxDiscount,
+      minOrderValue: c.minOrderValue,
+      quantity: c.quantity,
+      perUserLimit: c.perUserLimit,
+      targetCustomerType: c.targetCustomerType,
+      startDate: c.startDate ? c.startDate.slice(0, 16) : '',
+      endDate: c.endDate ? c.endDate.slice(0, 16) : '',
+    };
+    this.modalOpen.set(true);
+  }
+
+  save(): void {
+    const id = this.editingId();
+    const req$ = id ? this.admin.updateCoupon(id, this.form) : this.admin.createCoupon(this.form);
+    req$.subscribe({
       next: () => {
         this.modalOpen.set(false);
-        this.toast.success('Đã tạo mã giảm giá.');
+        this.toast.success(id ? 'Đã cập nhật mã giảm giá.' : 'Đã tạo mã giảm giá.');
         this.load();
       },
-      error: (err: HttpErrorResponse) => this.toast.error((err.error as ApiErrorResponse)?.message || 'Tạo mã thất bại.'),
+      error: (err: HttpErrorResponse) =>
+        this.toast.error((err.error as ApiErrorResponse)?.message || 'Lưu mã thất bại.'),
     });
   }
 
@@ -204,7 +207,7 @@ export class AdminCouponsComponent implements OnInit {
   async remove(c: AdminCouponDto): Promise<void> {
     const ok = await this.confirm.confirm({
       title: 'Xóa mã giảm giá',
-      message: `Xóa mã "${c.code}"? (Nếu mã đã có lượt sử dụng sẽ chuyển sang DISABLED).`,
+      message: `Xóa mã "${c.code}"? (Nếu mã đã có lượt sử dụng sẽ chuyển sang tạm dừng).`,
       confirmText: 'Xác nhận',
       variant: 'danger',
     });
@@ -221,12 +224,14 @@ export class AdminCouponsComponent implements OnInit {
   exportExcel(): void {
     this.admin.exportCouponsExcel().subscribe({
       next: (blob) => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Danh-sach-ma-giam-gia.xlsx`;
-        a.click();
-        URL.revokeObjectURL(url);
+        if (isPlatformBrowser(this.platformId)) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Danh-sach-ma-giam-gia.xlsx`;
+          a.click();
+          URL.revokeObjectURL(url);
+        }
       },
       error: () => this.toast.error('Không thể xuất file Excel.'),
     });

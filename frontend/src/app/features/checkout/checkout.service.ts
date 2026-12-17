@@ -28,6 +28,7 @@ export interface CheckoutCouponOptionDto {
   eligible: boolean;
   ineligibleReason: string | null;
   estimatedDiscount: number;
+  endDate: string;
 }
 
 export interface CheckoutPreviewResponse {

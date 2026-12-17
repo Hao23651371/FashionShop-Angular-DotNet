@@ -1,0 +1,397 @@
+<div class="coupon-page">
+  <!-- Hero Header -->
+  <div class="coupon-hero d-flex flex-wrap justify-content-between align-items-end gap-3">
+    <div>
+      <div class="eyebrow">
+        <i class="bi bi-ticket-perforated-fill"></i> KHUYẾN MÃI &amp; VOUCHER
+      </div>
+      <h1>Quản lý Mã giảm giá</h1>
+      <p>Thiết lập chương trình ưu đãi, theo dõi lượt dùng và hiệu quả doanh thu từ voucher.</p>
+    </div>
+    <div class="coupon-actions d-flex gap-2">
+      <button type="button" class="btn coupon-secondary-btn" (click)="exportExcel()">
+        <i class="bi bi-file-earmark-excel text-success"></i> Xuất Excel
+      </button>
+      <button type="button" class="btn coupon-primary-btn" (click)="openCreate()">
+        <i class="bi bi-plus-lg"></i> Tạo mã giảm giá
+      </button>
+    </div>
+  </div>
+
+  <!-- 4 KPI Stats Cards -->
+  <div class="coupon-stats row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-heading">
+          <span>Doanh thu mang lại</span>
+          <i class="bi bi-ticket-perforated"></i>
+        </div>
+        <div class="stat-value">{{ revenue() | number }} ₫</div>
+        <div class="stat-note">{{ coupons().length }} chương trình</div>
+        <div class="stat-line indigo"></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-heading">
+          <span>Đang hoạt động</span>
+          <i class="bi bi-lightning-charge" style="color: #087f75; background: #b7f5eb"></i>
+        </div>
+        <div class="stat-value">{{ activeCount() }}</div>
+        <div class="stat-note">Đang áp dụng trên Storefront</div>
+        <div class="stat-line teal"></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-heading">
+          <span>Tổng lượt sử dụng</span>
+          <i class="bi bi-bag-check" style="color: #5146e5; background: #d9d5ff"></i>
+        </div>
+        <div class="stat-value">{{ totalUsedCount() }}</div>
+        <div class="stat-note">Đơn hàng đã áp dụng mã</div>
+        <div class="stat-line indigo"></div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="stat-card">
+        <div class="stat-heading">
+          <span>Tổng tiền giảm giá</span>
+          <i class="bi bi-cash-coin" style="color: #46516d; background: #dfe7fb"></i>
+        </div>
+        <div class="stat-value" style="font-size: 1.4rem">
+          {{ totalDiscountAmount() | number: '1.0-0' }} đ
+        </div>
+        <div class="stat-note">Tổng chiết khấu đã cấp</div>
+        <div class="stat-line green"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Card with Status Tabs & Filters -->
+  <section class="coupon-table-card">
+    <div class="coupon-toolbar">
+      <div class="coupon-tabs">
+        <button
+          type="button"
+          class="coupon-tab"
+          [class.active]="statusTab() === 'ALL'"
+          (click)="statusTab.set('ALL')"
+        >
+          Tất cả <b>{{ coupons().length }}</b>
+        </button>
+        <button
+          type="button"
+          class="coupon-tab"
+          [class.active]="statusTab() === 'ACTIVE'"
+          (click)="statusTab.set('ACTIVE')"
+        >
+          Đang chạy <b>{{ countByStatus('ACTIVE') }}</b>
+        </button>
+        <button
+          type="button"
+          class="coupon-tab"
+          [class.active]="statusTab() === 'UPCOMING'"
+          (click)="statusTab.set('UPCOMING')"
+        >
+          Sắp diễn ra <b>{{ countByStatus('UPCOMING') }}</b>
+        </button>
+        <button
+          type="button"
+          class="coupon-tab"
+          [class.active]="statusTab() === 'PAUSED'"
+          (click)="statusTab.set('PAUSED')"
+        >
+          Tạm dừng <b>{{ countByStatus('PAUSED') }}</b>
+        </button>
+        <button
+          type="button"
+          class="coupon-tab"
+          [class.active]="statusTab() === 'EXPIRED'"
+          (click)="statusTab.set('EXPIRED')"
+        >
+          Hết hạn <b>{{ countByStatus('EXPIRED') }}</b>
+        </button>
+      </div>
+
+      <div class="coupon-filters">
+        <div class="coupon-search">
+          <i class="bi bi-search"></i>
+          <input type="text" [(ngModel)]="searchKeyword" placeholder="Tìm mã / tên..." />
+        </div>
+        <select class="coupon-select" [(ngModel)]="typeFilter">
+          <option value="">Mọi loại giảm</option>
+          <option value="PERCENT">Phần trăm (%)</option>
+          <option value="FIXED_AMOUNT">Tiền cố định</option>
+          <option value="FREESHIP">Miễn phí ship</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="coupon-table">
+        <thead>
+          <tr>
+            <th>MÃ CODE</th>
+            <th>CHƯƠNG TRÌNH</th>
+            <th>MỨC GIẢM</th>
+            <th>LƯỢT DÙNG</th>
+            <th>THỜI GIAN HIỆU LỰC</th>
+            <th>TRẠNG THÁI</th>
+            <th class="text-end">THAO TÁC</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (c of filteredCoupons(); track c.id) {
+            <tr>
+              <td>
+                <span class="code-badge">{{ c.code }}</span>
+                <button
+                  type="button"
+                  class="btn btn-link btn-sm p-0 ms-1 text-secondary"
+                  title="Sao chép mã"
+                  (click)="copyCode(c.code)"
+                >
+                  <i class="bi bi-clipboard"></i>
+                </button>
+              </td>
+              <td>
+                <strong class="text-dark d-block">{{ c.name }}</strong>
+                <small class="text-muted">
+                  {{ c.targetCustomerType }}
+                  @if (c.applicableCategoryName) {
+                    • {{ c.applicableCategoryName }}
+                  }
+                  @if (c.minOrderValue) {
+                    • Tối thiểu {{ c.minOrderValue | number: '1.0-0' }}đ
+                  }
+                </small>
+              </td>
+              <td>
+                <div class="fw-bold text-dark">
+                  {{ c.discountValue | number: '1.0-0'
+                  }}{{ c.discountType === 'PERCENT' ? '%' : ' đ' }}
+                </div>
+                <small class="text-muted">{{ discountTypeLabel(c.discountType) }}</small>
+              </td>
+              <td>
+                <div class="fw-semibold">{{ c.usedCount }} / {{ c.quantity }}</div>
+                <div class="usage-bar">
+                  <span [style.width.%]="usagePercent(c)"></span>
+                </div>
+              </td>
+              <td class="text-nowrap">
+                <div>{{ c.startDate | date: 'dd/MM/yyyy' }}</div>
+                <small class="text-muted">đến {{ c.endDate | date: 'dd/MM/yyyy' }}</small>
+              </td>
+              <td>
+                <span class="status-pill" [class]="statusPillClass(c.computedStatus)">
+                  {{ statusLabel(c.computedStatus) }}
+                </span>
+              </td>
+              <td class="action-cell text-end">
+                <button type="button" title="Chỉnh sửa" (click)="openEdit(c)">
+                  <i class="bi bi-pencil-square text-primary"></i>
+                </button>
+                <button
+                  type="button"
+                  [title]="c.computedStatus === 'ACTIVE' ? 'Tạm dừng' : 'Kích hoạt'"
+                  (click)="toggle(c)"
+                >
+                  <i
+                    class="bi"
+                    [class.bi-pause-circle]="c.computedStatus === 'ACTIVE'"
+                    [class.text-warning]="c.computedStatus === 'ACTIVE'"
+                    [class.bi-play-circle]="c.computedStatus !== 'ACTIVE'"
+                    [class.text-success]="c.computedStatus !== 'ACTIVE'"
+                  ></i>
+                </button>
+                <button type="button" title="Xóa mã" (click)="remove(c)">
+                  <i class="bi bi-trash3 text-danger"></i>
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="text-center py-5 text-muted">
+                Không có mã giảm giá nào khớp bộ lọc.
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- Modal Create / Edit Coupon -->
+@if (modalOpen()) {
+  <div class="modal-backdrop fade show"></div>
+  <div class="modal fade show d-block" tabindex="-1" (click)="modalOpen.set(false)">
+    <div class="modal-dialog modal-lg modal-dialog-centered" (click)="$event.stopPropagation()">
+      <div class="modal-content border-0 shadow-lg rounded-4">
+        <div class="modal-header border-bottom">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-ticket-perforated-fill text-primary me-2"></i>
+            {{ editingId() ? 'Chỉnh sửa mã giảm giá' : 'Tạo mã giảm giá mới' }}
+          </h5>
+          <button type="button" class="btn-close" (click)="modalOpen.set(false)"></button>
+        </div>
+        <form (ngSubmit)="save()">
+          <div class="modal-body small">
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Mã code *</label>
+                <input
+                  type="text"
+                  name="code"
+                  [readonly]="editingId() !== null"
+                  class="form-control text-uppercase"
+                  [(ngModel)]="form.code"
+                  required
+                />
+              </div>
+              <div class="col-md-8">
+                <label class="form-label fw-semibold">Tên chương trình *</label>
+                <input
+                  type="text"
+                  name="name"
+                  class="form-control"
+                  [(ngModel)]="form.name"
+                  required
+                />
+              </div>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Loại giảm giá</label>
+                <select name="discountType" class="form-select" [(ngModel)]="form.discountType">
+                  <option value="PERCENT">Phần trăm (%)</option>
+                  <option value="FIXED_AMOUNT">Tiền cố định (VNĐ)</option>
+                  <option value="FREESHIP">Miễn phí vận chuyển</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Mức giảm *</label>
+                <input
+                  type="number"
+                  name="discountValue"
+                  class="form-control"
+                  min="0"
+                  [(ngModel)]="form.discountValue"
+                  required
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Giảm tối đa (VNĐ)</label>
+                <input
+                  type="number"
+                  name="maxDiscount"
+                  class="form-control"
+                  min="0"
+                  [(ngModel)]="form.maxDiscount"
+                />
+              </div>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Đơn tối thiểu (VNĐ)</label>
+                <input
+                  type="number"
+                  name="minOrderValue"
+                  class="form-control"
+                  min="0"
+                  [(ngModel)]="form.minOrderValue"
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Tổng số lượng *</label>
+                <input
+                  type="number"
+                  name="quantity"
+                  class="form-control"
+                  min="1"
+                  [(ngModel)]="form.quantity"
+                  required
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Giới hạn / khách</label>
+                <input
+                  type="number"
+                  name="perUserLimit"
+                  class="form-control"
+                  min="1"
+                  [(ngModel)]="form.perUserLimit"
+                />
+              </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <label class="col-md-6"
+                >Danh mục áp dụng<select
+                  class="form-select"
+                  name="categoryId"
+                  [(ngModel)]="form.categoryId"
+                >
+                  <option [ngValue]="null">Tất cả danh mục</option>
+                  @for (cat of categories(); track cat.id) {
+                    <option [ngValue]="cat.id">{{ cat.name }}</option>
+                  }
+                </select></label
+              ><label class="col-md-6"
+                >Mô tả<input class="form-control" name="description" [(ngModel)]="form.description"
+              /></label>
+            </div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Đối tượng khách</label>
+                <select
+                  name="targetCustomerType"
+                  class="form-select"
+                  [(ngModel)]="form.targetCustomerType"
+                >
+                  <option value="ALL">Tất cả khách hàng</option>
+                  <option value="NEW_CUSTOMER">Khách hàng mới</option>
+                  <option value="VIP">Khách hàng VIP</option>
+                </select>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Bắt đầu *</label>
+                <input
+                  type="datetime-local"
+                  name="startDate"
+                  class="form-control"
+                  [(ngModel)]="form.startDate"
+                  required
+                />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-semibold">Kết thúc *</label>
+                <input
+                  type="datetime-local"
+                  name="endDate"
+                  class="form-control"
+                  [(ngModel)]="form.endDate"
+                  required
+                />
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer border-top bg-light">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm px-3"
+              (click)="modalOpen.set(false)"
+            >
+              Hủy
+            </button>
+            <button type="submit" class="btn coupon-primary-btn btn-sm px-4">
+              {{ editingId() ? 'Cập nhật mã' : 'Tạo mã giảm giá' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+}
