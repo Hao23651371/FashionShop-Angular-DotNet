@@ -52,14 +52,16 @@ public sealed partial class CatalogController
         }
     }
 
-    async Task<string?> Gemini(string prompt)
+    async Task<string?> Gemini(string prompt, bool chat = false)
     {
-        if (Config["Gemini:Key"] is not { Length: > 0 } key)
+        // Khóa riêng của chatbot không được dùng để gửi báo cáo doanh thu.
+        var key = Config["Gemini:Key"] ?? (chat ? Config["Chatbot:GeminiKey"] : null);
+        if (string.IsNullOrWhiteSpace(key))
             return null;
         using var client = Client();
-        client.Timeout = TimeSpan.FromSeconds(25);
+        client.Timeout = TimeSpan.FromSeconds(chat ? 9 : 25);
         client.DefaultRequestHeaders.Add("x-goog-api-key", key);
-        var model = Config["Gemini:Model"] ?? "gemini-2.5-flash";
+        var model = Config["Gemini:Model"] ?? (chat ? Config["Chatbot:GeminiModel"] : null) ?? "gemini-2.5-flash";
         using var response = await client.PostAsJsonAsync("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", new { contents = new[] { new { parts = new[] { new { text = prompt } } } } }, HttpContext.RequestAborted);
         response.EnsureSuccessStatusCode();
         var data = await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -149,56 +151,24 @@ public sealed partial class CatalogController
         if (input == "")
             return "Bạn muốn hỏi gì về sản phẩm nào ạ?";
         var q = Fold(input);
-        var turns = (r.History ?? []).TakeLast(6).Where(t => t.Role is "user" or "assistant").Select(t => t.Role + ": " + Clip(t.Content, 350));
+        var turns = (r.History ?? []).TakeLast(6).Where(t => t.Role is "user" or "assistant").Select(t => t.Role + ": " + Clip(t.Content ?? "", 350));
         if (SizeAdvice(q)is string size)
             return size;
         if (q is "chao" or "xin chao" or "hi" or "hello")
             return "Chào bạn! Bạn muốn tìm sản phẩm hay cần tư vấn size?";
-        if (q.Contains("coupon") || q.Contains("ma giam"))
+        if (q.Contains("coupon") || q.Contains("ma giam") || q.Contains("voucher"))
         {
             var now = Now;
             var codes = Db.Coupons.Where(c => c.Status == "ACTIVE" && c.StartDate <= now && c.EndDate >= now && c.UsedCount < c.Quantity).Take(5).Select(c => c.Code).ToList();
             return codes.Count == 0 ? "Hiện chưa có mã giảm giá." : "Mã đang áp dụng tùy điều kiện đơn hàng: " + string.Join(", ", codes);
         }
 
+        if (q.Contains("doi tra") || q.Contains("doi size"))
+            return "Hàng may sẵn còn nguyên tem mác, chưa giặt hoặc sử dụng được đổi size hoặc mẫu trong 7 ngày từ khi nhận. Hàng may đo được hỗ trợ chỉnh sửa miễn phí trong 30 ngày."
+                + (q.Contains("ship") || q.Contains("giao") ? " Phí giao hàng trên web là 30.000đ." : "");
         if (q.Contains("phi ship") || q.Contains("phi giao"))
             return "Phí giao hàng khi đặt trên web là 30.000đ.";
-        var rows = r.ProductId.HasValue ? Visible.Where(p => p.Id == r.ProductId).ToList() : Filter(null, null, input).Take(5).ToList();
-        if (r.ProductId != null && rows.Count == 0)
-            return "Sản phẩm hiện không có trên cửa hàng.";
-        var price = Regex.Match(q, @"(\d{1,7})\s*(k\b|trieu|dong)");
-        if (rows.Count == 0 && (q.Contains("sale") || price.Success))
-        {
-            decimal max = price.Success ? decimal.Parse(price.Groups[1].Value) * (price.Groups[2].Value switch
-            {
-                "k" => 1000,
-                "trieu" => 1000000,
-                _ => 1
-            }) : decimal.MaxValue;
-            rows = Filter(null, "price-asc", sale: q.Contains("sale")).Where(p => p.Current() <= max).Take(7).ToList();
-        }
-
-        if (rows.Count == 0 && q.Length >= 2)
-            rows = await Semantic(input, 5);
-        var context = string.Join("\n", rows.Select(p => p.Name + " — " + Money(p.Current()) + " /shop/" + p.Id + " · " + string.Join(", ", Db.ProductVariants.Where(v => v.ProductId == p.Id && v.Status == "ACTIVE").ToList().Select(v => v.Color + " " + v.Size + ": " + v.StockQuantity))));
-        var prompt = "Tư vấn thời trang bằng tiếng Việt. Chỉ dùng dữ liệu cửa hàng, không bịa giá hoặc tồn kho.\n" + context + "\n" + string.Join("\n", turns) + "\n" + input;
-        try
-        {
-            if (await Gemini(prompt)is { Length: > 0 } text)
-                return text;
-            if (Config["Ollama:ChatModel"] is { Length: > 0 } model)
-            {
-                using var client = Client();
-                using var res = await client.PostAsJsonAsync(Ollama + "/api/generate", new { model, prompt, stream = false }, HttpContext.RequestAborted);
-                res.EnsureSuccessStatusCode();
-                return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("response").GetString() ?? context;
-            }
-        }
-        catch (Exception e)when (e is HttpRequestException or JsonException or TaskCanceledException or KeyNotFoundException)
-        {
-        }
-
-        return context == "" ? "Bạn cho mình biết tên sản phẩm hoặc khoảng giá muốn tìm nhé." : context;
+        return await Recommend(r, input, turns);
     }
 
     [HttpPost("chatbot/stream")]

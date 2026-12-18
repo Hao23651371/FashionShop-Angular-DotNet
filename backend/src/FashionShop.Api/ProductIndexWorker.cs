@@ -13,7 +13,7 @@ public sealed class ProductIndexWorker(IServiceScopeFactory scopes, IHttpClientF
     internal static async Task<string> Embed(IHttpClientFactory factory, IConfiguration config, string input, CancellationToken token)
     {
         using var client = factory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(15);
+        client.Timeout = TimeSpan.FromSeconds(60);
         using var response = await client.PostAsJsonAsync((config["Ollama:Url"]?.TrimEnd('/') ?? "http://localhost:11434") + "/api/embed", new { model = "bge-m3", input }, token);
         response.EnsureSuccessStatusCode();
         var data = await response.Content.ReadFromJsonAsync<JsonElement>(token);
@@ -27,6 +27,24 @@ public sealed class ProductIndexWorker(IServiceScopeFactory scopes, IHttpClientF
     {
         // Completing the channel wakes an idle reader normally during host shutdown.
         using var shutdown = token.Register(() => queue.Writer.TryComplete());
+        // Bổ sung vector còn thiếu sau khi import SQL, không ghi đè chỉ mục đã có.
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<Shop>();
+            var missing = await db.Database.SqlQuery<long>($"""
+                SELECT p.id AS "Value" FROM product p JOIN category c ON c.id=p.category_id
+                LEFT JOIN product_embedding e ON e.product_id=p.id
+                WHERE p.status='ACTIVE' AND c.status='VISIBLE' AND e.product_id IS NULL
+                ORDER BY p.id
+                """).ToListAsync(token);
+            foreach (var id in missing) Schedule(id);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            log.LogWarning("Could not load missing product vectors: {Reason}", ex.GetType().Name);
+        }
         while (!token.IsCancellationRequested && await queue.Reader.WaitToReadAsync())
         {
             var changes = new HashSet<(long Id, bool Category)>();

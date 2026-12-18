@@ -13,6 +13,13 @@ using System.Threading.RateLimiting;
 
 var b = WebApplication.CreateBuilder(args);
 var dev = b.Environment.IsDevelopment();
+// Chỉ đọc khóa chatbot trên máy phát triển. Biến môi trường vẫn được ưu tiên.
+if (dev)
+{
+    var local = Path.GetFullPath(Path.Combine(b.Environment.ContentRootPath, "../../.local/chat.local.json"));
+    if (File.Exists(local))
+        b.Configuration.AddJsonFile(local, optional: true, reloadOnChange: false).AddEnvironmentVariables().AddCommandLine(args);
+}
 var key = b.Configuration["Jwt:Key"] ?? (dev ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : "");
 if (Encoding.UTF8.GetByteCount(key) < 32)
     throw new InvalidOperationException("Set Jwt__Key (>=32 bytes)");

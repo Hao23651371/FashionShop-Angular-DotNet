@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { API_CONFIG } from '../../core/config/api.config';
 
 interface ChatProductCard {
@@ -559,7 +559,7 @@ const QUICK_CHIPS: { label: string; query: string }[] = [
                         <div class="flex-grow-1 min-w-0">
                           <a [routerLink]="['/shop', p.id]" class="chat-product-card-title">{{ p.name }}</a>
                           <div class="chat-product-card-meta">
-                            {{ p.categoryName }} • {{ p.totalStock > 0 ? 'Còn ' + p.totalStock + ' sp' : 'Sẵn sàng giao' }}
+                            {{ p.categoryName }} • {{ p.totalStock > 0 ? 'Còn ' + p.totalStock + ' sp' : 'Tạm hết hàng' }}
                           </div>
                           <div class="d-flex align-items-baseline gap-2 flex-wrap">
                             <span class="chat-product-card-price-now">{{ p.currentPriceFormatted }}</span>
@@ -574,6 +574,7 @@ const QUICK_CHIPS: { label: string; query: string }[] = [
                         <a [routerLink]="['/shop', p.id]" class="chat-product-card-btn chat-product-card-btn-detail">
                           <i class="bi bi-eye"></i><span>Chi tiết</span>
                         </a>
+                        @if (p.totalStock > 0) {
                         <a
                           [routerLink]="['/checkout']"
                           [queryParams]="{ productId: p.id }"
@@ -581,6 +582,7 @@ const QUICK_CHIPS: { label: string; query: string }[] = [
                         >
                           <i class="bi bi-credit-card-2-front-fill"></i><span>Tiến hành thanh toán</span>
                         </a>
+                        }
                       </div>
                     </div>
                   }
@@ -690,7 +692,8 @@ export class ChatbotWidgetComponent implements OnDestroy {
     const match = /^\/shop\/(\d+)/.exec(this.router.url);
     const productId = match ? Number(match[1]) : null;
 
-    this.abortController = new AbortController();
+    const controller = new AbortController();
+    this.abortController = controller;
     let fullText = '';
 
     try {
@@ -698,7 +701,7 @@ export class ChatbotWidgetComponent implements OnDestroy {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, productId, history }),
-        signal: this.abortController.signal,
+        signal: controller.signal,
       });
 
       if (!response.ok || !response.body) {
@@ -719,7 +722,8 @@ export class ChatbotWidgetComponent implements OnDestroy {
 
       fullText += decoder.decode();
       this.updateBotMessage(botId, fullText);
-      this.attachProductCards(botId, fullText);
+      // Backend trả ID khớp với bộ lọc, không phân tích đường dẫn do AI tạo.
+      this.attachProductCards(botId, response.headers.get('X-Product-Ids') ?? '');
       this.scrollToBottom();
     } catch (err: unknown) {
       if ((err as { name?: string })?.name !== 'AbortError') {
@@ -729,8 +733,11 @@ export class ChatbotWidgetComponent implements OnDestroy {
         );
       }
     } finally {
-      this.streaming.set(false);
-      this.abortController = null;
+      // Yêu cầu cũ bị hủy không được xóa trạng thái của lượt chat mới.
+      if (this.abortController === controller) {
+        this.streaming.set(false);
+        this.abortController = null;
+      }
     }
   }
 
@@ -738,24 +745,19 @@ export class ChatbotWidgetComponent implements OnDestroy {
     this.messages.update((list) => list.map((m) => (m.id === id ? { ...m, content } : m)));
   }
 
-  private attachProductCards(msgId: number, content: string): void {
-    const ids = Array.from(
-      new Set(Array.from(content.matchAll(/\/shop\/(\d+)/g), (m) => Number(m[1]))),
-    ).slice(0, 4);
-    for (const pid of ids) {
-      this.http
-        .get<ChatProductCard>(`${API_CONFIG.baseUrl}/chatbot/products/${pid}`)
-        .pipe(catchError(() => of(null)))
-        .subscribe((card) => {
-          if (!card) return;
-          this.messages.update((list) =>
-            list.map((m) =>
-              m.id === msgId ? { ...m, products: [...(m.products ?? []), card] } : m,
-            ),
-          );
-          this.scrollToBottom();
-        });
-    }
+  private attachProductCards(msgId: number, header: string): void {
+    const ids = [...new Set(header.split(',').map(Number))]
+      .filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 4);
+    if (!ids.length) return;
+    // Giữ nguyên thứ tự gợi ý ngay cả khi các API chi tiết trả về khác thứ tự.
+    forkJoin(ids.map(id => this.http
+      .get<ChatProductCard>(`${API_CONFIG.baseUrl}/chatbot/products/${id}`)
+      .pipe(catchError(() => of(null)))
+    )).subscribe(cards => {
+      const products = cards.filter((card): card is ChatProductCard => card !== null);
+      this.messages.update(list => list.map(m => m.id === msgId ? { ...m, products } : m));
+      this.scrollToBottom();
+    });
   }
 
   private scrollToBottom(): void {
