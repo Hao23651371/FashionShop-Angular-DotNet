@@ -431,7 +431,11 @@
               </div>
               <div class="sum-line">
                 <span>Phí vận chuyển</span>
-                <span>{{ shippingFee() | number: '1.0-0' }} ₫</span>
+                @if (shippingFee() === 0) {
+                  <span class="text-success">Miễn phí</span>
+                } @else {
+                  <span>{{ shippingFee() | number: '1.0-0' }} ₫</span>
+                }
               </div>
               <div class="sum-line">
                 <span>Giảm giá</span>

@@ -230,6 +230,7 @@ export interface CartItemDto {
 }
 
 export interface CartResponse {
+  shippingFee: number;
   items: CartItemDto[];
   cartCount: number;
   subtotal: number;

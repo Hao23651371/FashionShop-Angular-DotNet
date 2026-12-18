@@ -188,7 +188,7 @@ public sealed partial class CatalogController
             selectedYear,
             availableYears = all.Select(o => Day(o).Year).Append(Today.Year).Append(selectedYear).Distinct().OrderDescending(),
             monthlyProgressList,
-            pendingOrders = all.Where(o => o.Status == "PENDING").Select(o => new { o.Id, o.OrderCode, o.RecipientName, phone = o.RecipientPhone, o.TotalAmount, o.PaymentMethod, createdAtFormatted = o.CreatedAt.Local().ToString("dd/MM/yyyy HH:mm") }),
+            pendingOrders = all.Where(o => o.Status == "PENDING").Select(o => new { o.Id, o.OrderCode, o.RecipientName, phone = o.RecipientPhone, o.TotalAmount, o.PaymentMethod, canConfirm = o.Status == "PENDING" && !OrderLifecycle.WaitingForWallet(o), createdAtFormatted = o.CreatedAt.Local().ToString("dd/MM/yyyy HH:mm") }),
             hourlyLabels = hours.Select(i => i + ":00"),
             hourlyOrders = hours.Select(i => byHour[i].Count()),
             hourlyPendingOrders = hours.Select(i => byHour[i].Count(o => o.Status == "PENDING")),
@@ -200,7 +200,7 @@ public sealed partial class CatalogController
             todayPendingOrdersCount = today.Count(o => o.Status == "PENDING"),
             todayConfirmedOrdersCount = today.Count(Counted),
             todayTotalRevenue = today.Where(o => o.Status != "CANCELLED").Sum(o => o.TotalAmount),
-            todayOrders = today.Select(o => new { o.Id, o.OrderCode, o.RecipientName, phone = o.RecipientPhone, o.TotalAmount, o.PaymentMethod, o.Status, statusNameVi = o.Status, statusBadgeClass = o.Status.ToLowerInvariant(), hourSlot = o.CreatedAt.Local().Hour, timeFormatted = o.CreatedAt.Local().ToString("HH:mm"), dateTimeFormatted = o.CreatedAt.Local().ToString("dd/MM/yyyy HH:mm"), isPending = o.Status == "PENDING" })
+            todayOrders = today.Select(o => new { o.Id, o.OrderCode, o.RecipientName, phone = o.RecipientPhone, o.TotalAmount, o.PaymentMethod, canConfirm = o.Status == "PENDING" && !OrderLifecycle.WaitingForWallet(o), o.Status, statusNameVi = o.Status, statusBadgeClass = o.Status.ToLowerInvariant(), hourSlot = o.CreatedAt.Local().Hour, timeFormatted = o.CreatedAt.Local().ToString("HH:mm"), dateTimeFormatted = o.CreatedAt.Local().ToString("dd/MM/yyyy HH:mm"), isPending = o.Status == "PENDING" })
         };
     }
 }

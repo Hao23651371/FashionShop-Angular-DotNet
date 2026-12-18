@@ -165,9 +165,9 @@ public sealed partial class CatalogController
 
         if (q.Contains("doi tra") || q.Contains("doi size"))
             return "Hàng may sẵn còn nguyên tem mác, chưa giặt hoặc sử dụng được đổi size hoặc mẫu trong 7 ngày từ khi nhận. Hàng may đo được hỗ trợ chỉnh sửa miễn phí trong 30 ngày."
-                + (q.Contains("ship") || q.Contains("giao") ? " Phí giao hàng trên web là 30.000đ." : "");
+                + (q.Contains("ship") || q.Contains("giao") ? " Đơn từ 1.000.000 ₫ được miễn phí giao hàng, dưới mức này phí là 30.000 ₫." : "");
         if (q.Contains("phi ship") || q.Contains("phi giao"))
-            return "Phí giao hàng khi đặt trên web là 30.000đ.";
+            return "Đơn từ 1.000.000 ₫ được miễn phí giao hàng, dưới mức này phí là 30.000 ₫.";
         return await Recommend(r, input, turns);
     }
 

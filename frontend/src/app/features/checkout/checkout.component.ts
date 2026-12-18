@@ -51,7 +51,7 @@ export class CheckoutComponent implements OnInit {
 
   readonly subtotal = signal(0);
   readonly discountAmount = signal(0);
-  readonly shippingFee = signal(30000);
+  readonly shippingFee = signal(0);
   readonly totalAmount = signal(0);
   readonly bankQrUrl = signal<string | null>(null);
   readonly qrLoadError = signal(false);

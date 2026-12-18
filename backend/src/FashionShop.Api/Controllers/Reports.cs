@@ -1,5 +1,3 @@
-using MigraDoc.DocumentObjectModel;
-using MigraDoc.Rendering;
 using System.Text.Json;
 using System.Globalization;
 
@@ -83,6 +81,12 @@ public sealed partial class CatalogController
             revenue,
             formattedRevenue = Money(revenue),
             generatedAt = Now.Local().ToString("HH:mm:ss dd/MM/yyyy"),
+            yesterday,
+            averagePreviousWeek = (valid.Where(o => Day(o) < d).Sum(o => o.TotalAmount)
+                + Period(d.AddDays(-7), d.AddDays(-7)).Where(o => o.Status != "CANCELLED").Sum(o => o.TotalAmount)) / 7,
+            yesterdayOrders = valid.Count(o => Day(o) == d.AddDays(-1)),
+            confirmedOrders = rows.Count(o => o.Status == "CONFIRMED"),
+            shippingFees = rows.Sum(o => o.ShippingFee),
             grossRevenue,
             formattedGrossRevenue = Money(grossRevenue),
             discountAmount,
@@ -154,46 +158,26 @@ public sealed partial class CatalogController
             }
         }
 
-        var doc = new Document();
-        doc.Styles["Normal"]!.Font.Name = "Arial";
-        var page = doc.AddSection();
-        page.PageSetup.PageFormat = PageFormat.A4;
-        var title = page.AddParagraph("FashionShop  /  " + report.GetProperty("reportDate").GetString());
-        title.Format.Font.Size = 20;
-        title.Format.Font.Bold = true;
-        title.Format.SpaceAfter = 15;
-        foreach (var line in report.GetProperty("executiveSummary").EnumerateArray())
-            page.AddParagraph(line.GetString()!);
-        page.AddParagraph("Doanh thu 7 ngày").Format.SpaceBefore = 18;
-        var trend = report.GetProperty("trend7Days").EnumerateArray().ToArray();
-        var peak = Math.Max(1, trend.Max(x => x.GetProperty("revenue").GetDecimal()));
-        foreach (var point in trend)
-        {
-            var amount = point.GetProperty("revenue").GetDecimal();
-            var bar = page.AddParagraph(point.GetProperty("label").GetString() + "    " + Money(amount));
-            bar.Format.SpaceBefore = 5;
-            bar.Format.RightIndent = Unit.FromCentimeter(9 * (1 - (double)(amount / peak)));
-            bar.Format.Shading.Color = Color.FromRgb(208, 232, 230);
-        }
-
-        page.AddParagraph("Sản phẩm bán chạy").Format.SpaceBefore = 18;
-        foreach (var x in report.GetProperty("topProducts").EnumerateArray())
-            page.AddParagraph(x.GetProperty("productName").GetString() + "    " + Money(x.GetProperty("revenue").GetDecimal()));
-        page.AddParagraph("Kênh thanh toán").Format.SpaceBefore = 18;
-        foreach (var channel in report.GetProperty("paymentChannels").EnumerateArray())
-            page.AddParagraph(channel.GetProperty("label").GetString() + "    " + Money(channel.GetProperty("amount").GetDecimal()));
-        page.AddParagraph("Tồn kho cần chú ý").Format.SpaceBefore = 18;
-        foreach (var item in report.GetProperty("urgentStockItems").EnumerateArray())
-            page.AddParagraph(item.GetProperty("productName").GetString() + " • Còn " + item.GetProperty("currentStock").GetInt32());
-        if (!string.IsNullOrWhiteSpace(note))
-            page.AddParagraph(note).Format.SpaceBefore = 18;
-        var renderer = new PdfDocumentRenderer
-        {
-            Document = doc
-        };
-        renderer.RenderDocument();
-        using var output = new MemoryStream();
-        renderer.PdfDocument.Save(output, false);
-        return download ? File(output.ToArray(), "application/pdf", "FashionShop.pdf") : File(output.ToArray(), "application/pdf");
+        var date = report.GetProperty("reportDateIso").Deserialize<DateOnly>();
+        var orders = Period(date, date).OrderBy(o => o.CreatedAt).ToList();
+        var ids = orders.Select(o => o.Id).ToArray();
+        var items = Db.OrderItems.AsNoTracking().Where(i => ids.Contains(i.OrderId)).OrderBy(i => i.Id).ToLookup(i => i.OrderId);
+        var appendix = orders.Select(o => new[] {
+            o.OrderCode, o.CreatedAt.Local().ToString("HH:mm"), o.RecipientName,
+            string.Join("; ", items[o.Id].Select(i => $"{i.ProductName} ({i.Color}/{i.Size}) ×{i.Quantity}")),
+            Money(o.TotalAmount), DailyPdf.Label(o.PaymentMethod), DailyPdf.Label(o.Status)
+        }).ToList();
+        var stock = (from v in Db.ProductVariants
+                     join p in Db.Products on v.ProductId equals p.Id
+                     join c in Db.Categories on p.CategoryId equals c.Id
+                     where v.Status == "ACTIVE" && v.StockQuantity <= 5
+                     orderby v.StockQuantity, v.Id
+                     select new { p.Name, Category = c.Name, v.Color, v.Size, v.StockQuantity })
+                     .AsNoTracking().ToList()
+                     .Select(x => new[] { x.Name, $"{x.Color} / {x.Size}", x.Category, x.StockQuantity.ToString(),
+                         x.StockQuantity == 0 ? "Hết hàng" : "Sắp hết" }).ToList();
+        using var pdf = new DailyPdf(report);
+        var bytes = pdf.Render(note, stock, appendix);
+        return download ? File(bytes, "application/pdf", $"BaoCao_FashionShop_{date:yyyy-MM-dd}.pdf") : File(bytes, "application/pdf");
     }
 }

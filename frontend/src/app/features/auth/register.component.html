@@ -199,7 +199,7 @@
               }
             </div>
             <button type="submit" [disabled]="submitting()" class="btn-auth-primary">
-              <span>{{ submitting() ? 'ĐANG GỬI…' : 'TẠO TÀI KHOẢN' }}</span>
+              <span aria-live="polite">{{ submitting() ? 'ĐANG GỬI MÃ…' : 'GỬI MÃ XÁC THỰC' }}</span>
               <i class="bi bi-arrow-right"></i>
             </button>
           </form>
@@ -270,7 +270,7 @@
             </div>
             <div class="modal-body p-4 text-center">
               <p class="text-muted small mb-2" style="font-size: 0.85rem; line-height: 1.5">
-                Mã xác thực gồm <strong>6 chữ số</strong> đã được gửi tới email:
+                Nhập <strong>6 chữ số</strong> trong email xác thực tài khoản gửi đến
               </p>
               <div
                 class="fw-bold text-dark mb-3 p-2 rounded-3 bg-light border"
@@ -305,7 +305,7 @@
                   (click)="onResendOtp()"
                   [disabled]="resendCooldown() > 0 || resending() || verifying()"
                 >
-                  Gửi lại mã
+                  {{ resending() ? 'Đang gửi…' : 'Gửi lại mã' }}
                 </button>
                 @if (resendCooldown()) {
                   <span> (sau {{ resendCooldown() }}s)</span>

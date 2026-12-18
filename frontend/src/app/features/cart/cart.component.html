@@ -94,7 +94,7 @@
             >
               <i class="bi bi-trash"></i> Xóa tất cả giỏ hàng
             </button>
-            <span class="text-muted small">Miễn phí giao hàng cho đơn hàng trên 1.000.000 ₫</span>
+            <span class="text-muted small">Phí giao hàng 30.000 ₫ · Miễn phí từ 1.000.000 ₫ trước voucher</span>
           </div>
         </div>
 
@@ -107,11 +107,15 @@
             </div>
             <div class="sum-row">
               <span>Phí vận chuyển</span>
-              <span class="text-success">Tính ở bước thanh toán</span>
+              @if (shippingFee() === 0) {
+                <span class="text-success">Miễn phí</span>
+              } @else {
+                <span>{{ shippingFee() | number: '1.0-0' }} ₫</span>
+              }
             </div>
             <div class="sum-row sum-total">
               <span>Tổng cộng</span>
-              <span id="summaryTotal">{{ subtotal() | number: '1.0-0' }} ₫</span>
+              <span id="summaryTotal">{{ (subtotal() + shippingFee()) | number: '1.0-0' }} ₫</span>
             </div>
             <a
               [routerLink]="busyId() === null ? '/checkout' : null"

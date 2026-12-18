@@ -157,7 +157,7 @@
 | `POST /api/v1/wishlist/toggle/{productId}` | Thêm/bỏ yêu thích 1 sản phẩm | Authenticated | Path `productId` | `WishlistToggleResponse` (`liked`, `count`) | `200`, `400`, `401`, `404` | `WishlistController.toggleItem`. |
 | `DELETE /api/v1/wishlist/{productId}` | Xóa 1 sản phẩm khỏi yêu thích | Authenticated | Path `productId` | `WishlistCountResponse` (`count`) | `200`, `400`, `401` | `WishlistController.removeItem`. |
 | `DELETE /api/v1/wishlist` | Xóa toàn bộ danh sách yêu thích | Authenticated | — | `WishlistCountResponse` (`count: 0`) | `200`, `401` | `WishlistController.clearAll`. |
-| `GET /api/v1/cart` | Xem giỏ hàng hiện tại | Authenticated | — | `CartResponse` (`items`, `cartCount`, `subtotal`) | `200`, `401` | `CartController.index`, `CartService`. |
+| `GET /api/v1/cart` | Xem giỏ hàng hiện tại | Authenticated | — | `CartResponse` (`items`, `cartCount`, `subtotal`, `shippingFee`) | `200`, `401` | `CartController.index`, `CartService`. |
 | `POST /api/v1/cart/items` | Thêm biến thể vào giỏ | Authenticated | `AddToCartRequest` (`variantId`, `quantity=1`) | `CartMutationResponse` (`cartCount`, `subtotal`, `message`) | `200`, `400`, `401`, `404` | `CartController.addToCart`, `CartService.addToCart`. Yêu cầu `quantity > 0`, SKU `ACTIVE` và `stockQuantity > 0`. Nếu trùng SKU thì cộng dồn và **tự kẹp tối đa theo `stockQuantity`** (không ném lỗi). |
 | `PUT /api/v1/cart/items/{cartItemId}` | Cập nhật số lượng dòng giỏ | Authenticated | `UpdateCartItemRequest` (`quantity`) | `CartMutationResponse` (`cartCount`, `subtotal`, `itemQuantity`) | `200`, `400`, `401`, `403`, `404` | `CartController.updateQuantity`. Nếu `quantity <= 0` thì xóa dòng; nếu vượt tồn thì tự kẹp theo `stockQuantity`. |
 | `DELETE /api/v1/cart/items/{cartItemId}` | Xóa 1 dòng giỏ hàng | Authenticated | Path `cartItemId` | `CartMutationResponse` | `200`, `401`, `403`, `404` | `CartController.removeItem`. |
@@ -169,15 +169,15 @@
 
 | Method & URL mới | Chức năng / Người gọi | Quyền | Request DTO / Params | Response DTO | HTTP Codes | Nguồn Java & Ghi chú hành vi |
 |---|---|---|---|---|---|---|
-| `GET /api/v1/checkout/preview` | Dữ liệu trang Checkout (mua từ giỏ hoặc mua ngay) | Authenticated | `variantId?`, `productId?`, `quantity=1` | `CheckoutPreviewResponse` | `200`, `400` (giỏ rỗng / hết hàng), `401` | `CheckoutController.index` (`GET /checkout`). Nếu chỉ có `productId`, chọn biến thể `ACTIVE` còn hàng đầu tiên. **Giữ hành vi gốc:** `CheckoutController` trả `shippingFee = 30000` cố định (không freeship ở 1 triệu). Trả kèm thông tin VietQR (không chứa secret), sổ địa chỉ và `availableCoupons` (kèm cờ `eligible`, `ineligibleReason`, `estimatedDiscount`). |
-| `POST /api/v1/checkout/apply-coupon` | Tính thử giảm giá & tổng tiền khi chọn mã **[Đề xuất mới]** | Authenticated | `ApplyCouponPreviewRequest` (`couponCode`, `buyNowVariantId?`, `buyNowQuantity?`) | `CouponPreviewResponse` | `200`, `400`, `401` | Tách từ logic client/server trong `CheckoutController.buildCouponOptions` + `OrderService.validateCoupon` + `Order.recalculateTotal` (giữ `shippingFee = 30000` tại Checkout). |
-| `POST /api/v1/orders` | Đặt hàng (từ giỏ hoặc mua ngay) | Authenticated | `PlaceOrderRequest` (kèm optional header `Idempotency-Key` **[Đề xuất mới]**) | `PlaceOrderResponse` (`orderId`, `orderCode`, `status`, `paymentMethod`, `paymentStatus`, `subtotal`, `discountAmount`, `shippingFee`, `totalAmount`, `paymentRedirectUrl?`, `bankQrUrl?`) | `201`, `400`, `401`, `409` (tranh chấp tồn kho / hết hàng) | `CheckoutController.placeOrder` (`POST /checkout`). **Server tự đọc lại giá, tồn, trạng thái SKU, coupon và tính tổng.** **Giữ hành vi gốc:** (1) Luồng web checkout dùng `shippingFee = 30000` cố định theo `CheckoutController` (trong khi `OrderService.calculateShippingFee` có logic freeship `>= 1,000,000đ` cho đường gọi service riêng — không tự hợp nhất); (2) Trừ tồn với optimistic lock (`version`), ghi `StockHistory(SALE)`, tăng `coupon.usedCount`, xóa giỏ nếu `!buyNow`, gửi webhook n8n `ORDER_CREATED`; (3) Nếu `E_WALLET`, trả trạng thái `PENDING`/`UNPAID` để FE chuyển sang `/checkout/payment/{orderId}`. |
+| `GET /api/v1/checkout/preview` | Dữ liệu trang Checkout (mua từ giỏ hoặc mua ngay) | Authenticated | `variantId?`, `productId?`, `quantity=1` | `CheckoutPreviewResponse` | `200`, `400` (giỏ rỗng / hết hàng), `401` | `CheckoutController.index` (`GET /checkout`). Nếu chỉ có `productId`, chọn biến thể `ACTIVE` còn hàng đầu tiên. Phí giao hàng theo mục 4.2. Trả kèm thông tin VietQR (không chứa secret), sổ địa chỉ và `availableCoupons` (kèm cờ `eligible`, `ineligibleReason`, `estimatedDiscount`). |
+| `POST /api/v1/checkout/apply-coupon` | Tính thử giảm giá & tổng tiền khi chọn mã **[Đề xuất mới]** | Authenticated | `ApplyCouponPreviewRequest` (`couponCode`, `buyNowVariantId?`, `buyNowQuantity?`) | `CouponPreviewResponse` | `200`, `400`, `401` | Tách từ logic client/server trong `CheckoutController.buildCouponOptions` + `OrderService.validateCoupon` + `Order.recalculateTotal` (phí theo mục 4.2). |
+| `POST /api/v1/orders` | Đặt hàng (từ giỏ hoặc mua ngay) | Authenticated | `PlaceOrderRequest` (kèm optional header `Idempotency-Key` **[Đề xuất mới]**) | `PlaceOrderResponse` (`orderId`, `orderCode`, `status`, `paymentMethod`, `paymentStatus`, `subtotal`, `discountAmount`, `shippingFee`, `totalAmount`, `paymentRedirectUrl?`, `bankQrUrl?`) | `201`, `400`, `401`, `409` (tranh chấp tồn kho / hết hàng) | `CheckoutController.placeOrder` (`POST /checkout`). **Server tự đọc lại giá, tồn, trạng thái SKU, coupon và tính tổng.** (1) Phí theo mục 4.2. (2) Trừ tồn với optimistic lock (`version`), ghi `StockHistory(SALE)`, tăng `coupon.usedCount`, xóa giỏ nếu `!buyNow`, gửi webhook n8n `ORDER_CREATED`; (3) Nếu `E_WALLET`, trả trạng thái `PENDING`/`UNPAID` để FE chuyển sang `/checkout/payment/{orderId}`. |
 | `GET /api/v1/checkout/payment/{orderId}` | Lấy thông tin cổng Ví điện tử mô phỏng & thời gian còn lại | Authenticated (chủ đơn) | Path `orderId` | `WalletPaymentSessionResponse` (`orderId`, `orderCode`, `totalAmount`, `remainingSeconds`, `expireMinutes: 10`, `status`, `paymentStatus`) | `200`, `400` (sai trạng thái/hết hạn), `401`, `403`, `404` | `CheckoutController.paymentGateway`. Yêu cầu `E_WALLET && UNPAID && PENDING`. Hạn 10 phút từ `createdAt`; nếu `remainingSeconds <= 0` khi mở, server tự gọi `failOnlinePayment` và báo hết hạn. |
 | `POST /api/v1/checkout/payment/{orderId}/success` | Mô phỏng thanh toán ví điện tử thành công | Authenticated (chủ đơn) | Path `orderId` | `OrderDetailResponse` | `200`, `400`, `401`, `403`, `404` | `CheckoutController.paymentSuccess` → `OrderService.confirmOnlinePayment`. Ghi `PAID`, `paidAt = now()`, chuyển `PENDING → CONFIRMED`, gửi webhook n8n `ORDER_STATUS_UPDATED`. *(Đề xuất bổ sung kiểm tra quá hạn 10 phút tại API này).* |
 | `POST /api/v1/checkout/payment/{orderId}/fail` | Mô phỏng thanh toán ví điện tử thất bại | Authenticated (chủ đơn) | Path `orderId` | `OrderDetailResponse` | `200`, `400`, `401`, `403`, `404` | `CheckoutController.paymentFail` → `OrderService.failOnlinePayment`. Ghi `FAILED`, hủy đơn nếu còn `PENDING`, hoàn kho (`CANCELLED_ORDER`) và hoàn lượt coupon. |
 | `GET /api/v1/orders` | Danh sách đơn hàng của tôi | Authenticated | `status=all` (`all`, `pending`, `confirmed`, `shipping`, `completed`, `cancelled`) | `CustomerOrdersResponse` (`orders`, `totalCount`, `tabCounts`) | `200`, `401` | `OrderController.list` (`GET /orders`). Tab `confirmed` gồm `CONFIRMED, PROCESSING`; tab `completed` gồm `COMPLETED, DELIVERED`. |
 | `GET /api/v1/orders/{id}` | Chi tiết đơn hàng của tôi | Authenticated (chủ đơn) | Path `id` | `OrderDetailResponse` | `200`, `401`, `403`, `404` | `OrderController.detail` (`GET /orders/{id}`). |
-| `POST /api/v1/orders/{id}/cancel` | Khách tự hủy đơn khi còn `PENDING` | Authenticated (chủ đơn) | `CancelOrderRequest` (`reason?`, mặc định `"Khách hàng tự hủy đơn"`) | `OrderDetailResponse` | `200`, `400` (không còn `PENDING`), `401`, `403`, `404` | `OrderController.cancelOrder` → `OrderService.cancelByCustomer`. Hoàn kho (`CANCELLED_ORDER`, `performedBy = null`), hoàn lượt coupon nếu `usedCount > 0`, đổi `E_WALLET` chưa trả thành `FAILED`. *(Lưu ý gốc: không gọi n8n webhook).* |
+| `POST /api/v1/orders/{id}/cancel` | Khách tự hủy đơn khi còn `PENDING` | Authenticated (chủ đơn) | `CancelOrderRequest` (`reason?`, mặc định `"Khách hàng tự hủy đơn"`) | `OrderDetailResponse` | `200`, `400` (không còn `PENDING`), `401`, `403`, `404` | `OrderController.cancelOrder` → `OrderService.cancelByCustomer`. Hoàn kho (`CANCELLED_ORDER`, `performedBy = null`), hoàn lượt coupon nếu `usedCount > 0`, đổi `E_WALLET` chưa trả thành `FAILED`. Gửi webhook sau khi lưu. |
 
 ---
 
@@ -237,9 +237,9 @@
 |---|---|---|---|---|---|---|
 | `GET /api/v1/admin/dashboard` | Dữ liệu tổng quan kinh doanh (KPI, biểu đồ giờ/7 ngày/12 tháng, pipeline, mục tiêu, đơn chờ) | STAFF+ | `date?` (`YYYY-MM-DD`), `month?` (`1..12`), `year?` (`>=2020`) | `AdminDashboardDto` | `200`, `401`, `403` | `AdminController.dashboard`, `AdminDashboardService`. **Lưu ý khác biệt doanh thu gốc:** KPI tháng/năm/tuần/top 5/biểu đồ 12 tháng tính tập `["COMPLETED", "DELIVERED", "SHIPPING", "PROCESSING", "CONFIRMED"]` (bỏ `PENDING`, `CANCELLED`); riêng `todayTotalRevenue` & `hourlyRevenues` tính `status != CANCELLED` (**có gồm `PENDING`**). |
 | `PUT /api/v1/admin/dashboard/target` | Lưu mục tiêu doanh số & ghi chú tháng | STAFF+ | `UpdateDashboardTargetRequest` (`monthlyTarget`, `highlightNote?`, `targetMonth?`, `targetYear?`) | `DashboardTargetResponse` | `200`, `400` (tháng quá khứ), `401`, `403` | `AdminController.updateTarget`. Chặn sửa tháng quá khứ (`YearMonth < now`). |
-| `POST /api/v1/admin/dashboard/quick-confirm/{id}` | Xác nhận nhanh 1 đơn `PENDING` | STAFF+ | Path `id` | `ActionMessageResponse` | `200`, `400`, `401`, `403`, `404` | `AdminController.quickConfirmOrder`. *(Lưu ý gốc: không gọi n8n webhook).* |
-| `POST /api/v1/admin/dashboard/quick-confirm-all` | Xác nhận nhanh tất cả đơn `PENDING` | STAFF+ | — | `QuickConfirmAllResponse` (`count`, `message`) | `200`, `401`, `403` | `AdminController.quickConfirmAllOrders`. |
-| `POST /api/v1/admin/dashboard/quick-cancel/{id}` | Hủy nhanh 1 đơn `PENDING`/`CONFIRMED` | STAFF+ | `CancelOrderRequest` (`reason?`, mặc định `"Quản trị viên hủy đơn nhanh"`) | `ActionMessageResponse` | `200`, `400`, `401`, `403`, `404` | `AdminController.quickCancelOrder`. *(Lưu ý gốc: không gọi n8n webhook).* |
+| `POST /api/v1/admin/dashboard/quick-confirm/{id}` | Xác nhận nhanh 1 đơn `PENDING` | STAFF+ | Path `id` | `ActionMessageResponse` | `200`, `400`, `401`, `403`, `404`, `409` (ví chưa thanh toán) | `AdminController.quickConfirmOrder`. Gửi webhook sau khi lưu. |
+| `POST /api/v1/admin/dashboard/quick-confirm-all` | Xác nhận nhanh đơn `PENDING` đủ điều kiện, bỏ qua ví chưa thanh toán | STAFF+ | — | `QuickConfirmAllResponse` (`count`, `message`) | `200`, `401`, `403` | `AdminController.quickConfirmAllOrders`. |
+| `POST /api/v1/admin/dashboard/quick-cancel/{id}` | Hủy nhanh 1 đơn `PENDING`/`CONFIRMED` | STAFF+ | `CancelOrderRequest` (`reason?`, mặc định `"Quản trị viên hủy đơn nhanh"`) | `ActionMessageResponse` | `200`, `400`, `401`, `403`, `404` | `AdminController.quickCancelOrder`. Gửi webhook sau khi lưu. |
 | `GET /api/v1/admin/statistics` | Báo cáo thống kê theo khoảng ngày & so kỳ trước | STAFF+ | `startDate?`, `endDate?` (mặc định đầu–cuối tháng hiện tại; nếu `end < start` ép `end = start`) | `AdminStatisticsDto` | `200`, `401`, `403` | `AdminStatisticsController.statistics`, `AdminStatisticsService`. **Tập doanh thu gốc:** `["COMPLETED", "DELIVERED", "SHIPPING", "PROCESSING", "CONFIRMED"]` (bỏ `PENDING`). Kỳ so sánh là `start.minusMonths(1)..end.minusMonths(1)`. Gom cột: `<=10` ngày theo từng ngày, `>10` ngày theo cụm 7 ngày. Ngưỡng tồn cảnh báo ở đây là `<= 5` (`totalLowStockCount`: `1..5`). |
 | `GET /api/v1/admin/statistics/export` | Xuất Excel báo cáo thống kê (3 sheet) | STAFF+ | `startDate?`, `endDate?` | Binary `.xlsx` | `200`, `401`, `403` | `AdminStatisticsController.exportExcel`, `StatisticsExcelExportService`. |
 | `POST /api/v1/admin/embeddings/rebuild` | Tạo lại toàn bộ vector `pgvector` cho sản phẩm | STAFF+ | `force=true` | `EmbeddingRebuildResponse` (`indexedCount`, `message`) | `200`, `401`, `403`, `503` (Ollama tắt) | `ProductSearchController.rebuild` (`GET /admin/embeddings/rebuild` trong Java; đổi sang `POST` cho chuẩn REST tác vụ ghi). |
@@ -509,7 +509,7 @@ interface CartItemDto {
   stockQuantity: number;
   lineSubtotal: number;
 }
-interface CartResponse { items: CartItemDto[]; cartCount: number; subtotal: number; }
+interface CartResponse { items: CartItemDto[]; cartCount: number; subtotal: number; shippingFee: number; }
 interface AddToCartRequest { variantId: number; quantity: number; /* > 0 */ }
 interface UpdateCartItemRequest { quantity: number; /* <= 0 -> xóa dòng */ }
 interface CartMutationResponse { cartCount: number; subtotal: number; itemQuantity?: number; message?: string; }
@@ -549,7 +549,7 @@ interface CheckoutPreviewResponse {
   buyNowProductId: number | null;
   items: CartItemDto[];
   subtotal: number;
-  shippingFee: number; // 30000 cố định theo CheckoutController gốc
+  shippingFee: number; // 0 từ 1 triệu đồng, dưới ngưỡng là 30000
   grandTotal: number;
   bankInfo: BankTransferInfoDto;
   recipientName: string;
@@ -567,7 +567,7 @@ interface CouponPreviewResponse {
   message: string | null;
   subtotal: number;
   discountAmount: number;
-  shippingFee: number; // 30000 tại Checkout
+  shippingFee: number; // 0 từ 1 triệu đồng, dưới ngưỡng là 30000
   totalAmount: number;
   bankQrUrl: string;
 }
@@ -1311,14 +1311,15 @@ interface McpStockHistoryResponse {
   - `FREESHIP`: nếu `discountValue <= 0` giảm toàn bộ `shippingFee`, ngược lại `min(discountValue, shippingFee)`.
   - `perUserLimit` (mặc định `1`): đếm đơn dùng mã đó có `status != CANCELLED`.
   - `NEW_CUSTOMER`: từ chối nếu tổng đơn của hồ sơ `> 0` (**đếm cả đơn đã hủy** theo đúng Java gốc). `VIP`: lưu/hiển thị ở Admin, không chặn ở checkout (khớp Java gốc).
-- **Hành vi phí giao hàng (Giữ nguyên 2 luồng gốc):**
-  - Luồng web Checkout (`GET /checkout/preview`, `POST /checkout/apply-coupon`, `POST /orders` theo `CheckoutController`): dùng phí cố định **`30.000đ`**, tổng `max(0, subtotal - discountAmount + shippingFee)`.
-  - Hàm `OrderService.calculateShippingFee` (nếu có luồng nội bộ/test riêng gọi trực tiếp): miễn phí giao từ **`1.000.000đ`**, dưới mức đó `30.000đ`.
+- **Phí giao hàng**
+  - Giỏ và checkout dùng tiền hàng sau giá sale, trước voucher. Từ 1.000.000 ₫ phí bằng 0, dưới ngưỡng thu 30.000 ₫. Giỏ trống có phí bằng 0.
+  - Mã FREESHIP không hợp lệ khi phí đã bằng 0. Tổng thanh toán bằng subtotal + shippingFee - discountAmount.
 
 ### 4.3. Thanh toán (COD, VietQR, Ví điện tử mô phỏng 10 phút)
 - **COD:** Đơn khởi tạo `PENDING` + `UNPAID`. Nhân viên bấm thu tiền (`mark-cod-paid`) → `PAID` + `paidAt` (không tự đổi `OrderStatus`). Khi đơn sang `COMPLETED`, nếu đang `UNPAID` tự đánh dấu `PAID`.
 - **BANK_TRANSFER (VietQR):** Sinh URL `https://img.vietqr.io/image/{bankId}-{bankAccount}-compact2.png?amount={totalAmount}&addInfo={memo}&accountName={holder}`. Nhân viên xác nhận (`mark-bank-paid`) → `PAID` + `paidAt`, nếu đang `PENDING` tự chuyển `CONFIRMED`.
 - **E_WALLET (Mô phỏng):** Khởi tạo `PENDING` + `UNPAID` (đã trừ tồn & ghi `SALE`), hạn **10 phút** từ `createdAt`.
+  - Chặn duyệt ví chưa trả tiền, kể cả duyệt nhanh. API quét đơn quá hạn lúc khởi động và mỗi 30 giây, hủy và hoàn kho cùng lượt mã kể cả khi khách đóng trình duyệt.
   - Mở `GET /checkout/payment/{orderId}` khi hết hạn (`remainingSeconds <= 0`): tự động gọi nhánh thất bại (`FAILED` + hủy đơn + hoàn kho/coupon).
   - `POST .../success`: `PAID` + `paidAt`, `PENDING → CONFIRMED`, gửi webhook n8n.
   - `POST .../fail`: `FAILED`, nếu đang `PENDING` thì hủy đơn + hoàn kho + hoàn lượt coupon.
@@ -1346,7 +1347,7 @@ interface McpStockHistoryResponse {
   2. **Dashboard Intraday (`todayTotalRevenue`, `hourlyRevenues`):** `status != CANCELLED` *(có gồm `PENDING`)*.
   3. **Daily Report (`/api/v1/reports/daily-sales`, PDF):** `PENDING`, `CONFIRMED`, `SHIPPING`, `COMPLETED` *(có gồm `PENDING`)*.
   4. **MCP (`get_revenue_summary`):** chỉ `COMPLETED`.
-- **Webhook n8n outbound (giữ nguyên các điểm gọi gốc):** Gửi `POST` bất đồng bộ khi đặt đơn mới (`ORDER_CREATED`), ví thanh toán thành công, Admin đổi trạng thái/xác nhận chuyển khoản/COD (`ORDER_STATUS_UPDATED`), và gửi đồng bộ cho OTP trước khi fallback SMTP. *(Các nút quick-confirm/quick-cancel ở Dashboard và khách tự hủy đơn ở Java gốc không gọi webhook).*
+- **Webhook n8n** gửi ORDER_CREATED khi tạo đơn và ORDER_STATUS_UPDATED khi thay đổi trạng thái hoặc thanh toán, kể cả duyệt nhanh, duyệt hàng loạt, khách tự hủy, hủy nhanh và hết hạn ví. OTP dùng webhook riêng.
 
 ---
 

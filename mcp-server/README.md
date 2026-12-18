@@ -16,7 +16,7 @@
 1. Đặt khóa riêng `API_KEYS__N8N_REPORTS` cho API. Muốn phân tích bằng Gemini, đặt thêm `Gemini__Key` ở backend.
 2. Nhập `n8n-workflows/fashionshop-daily-report-pro.json` vào n8n. Gắn cùng một credential Header Auth có tên header `X-Api-Key` và giá trị là khóa báo cáo vào cả ba nút HTTP. Khi dùng Docker, thay địa chỉ loopback bằng địa chỉ API mà container truy cập được.
 3. Chọn SMTP và thay cả hai địa chỉ email mẫu. Kiểm tra tệp PDF trước khi bật lịch 22 giờ theo giờ Việt Nam. Workflow mặc định tắt.
-4. Thông báo đơn và OTP dùng webhook riêng qua `N8n__Webhook`. Chỉ trỏ đến máy chủ tin cậy vì nội dung có thông tin người nhận. Không lưu khóa vào Git.
+4. Đặt `N8n__OtpWebhook` cho OTP và `N8n__OrderWebhook` cho thông báo đơn. `N8n__Webhook` chỉ dùng dự phòng cho đơn hàng khi chưa đặt `N8n__OrderWebhook`. Hai webhook cần workflow riêng với báo cáo. Chỉ trỏ đến máy chủ tin cậy vì nội dung có thông tin người nhận. Không lưu khóa vào Git.
 
 ## Chỉ mục tìm kiếm
 

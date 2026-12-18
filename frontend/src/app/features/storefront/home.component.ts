@@ -58,7 +58,7 @@ import { StorefrontService } from './storefront.service';
       <!-- Band CTA cuối trang giống 1:1 user/home.html -->
       <section class="home-band">
         <div>
-          <h3>Miễn phí vận chuyển đơn từ 499.000₫</h3>
+          <h3>Miễn phí vận chuyển đơn từ 1.000.000 ₫</h3>
           <p>Đổi trả trong 7 ngày · Hỗ trợ tư vấn stylist qua chatbot AI</p>
         </div>
         <a routerLink="/shop" class="btn home-btn-primary">Mua ngay</a>

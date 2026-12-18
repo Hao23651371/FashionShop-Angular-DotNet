@@ -46,6 +46,8 @@ b.Services.AddRateLimiter(o =>
 if (OperatingSystem.IsWindows())
     PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true;
 b.Services.AddHttpClient();
+b.Services.AddScoped<OrderLifecycle>();
+b.Services.AddHostedService<WalletExpiryWorker>();
 b.Services.AddSingleton<ProductIndexWorker>();
 b.Services.AddHostedService(sp => sp.GetRequiredService<ProductIndexWorker>());
 b.Services.AddDbContext<Shop>(o => o.UseNpgsql(b.Configuration.GetConnectionString("Shop") ?? "Host=localhost;Database=fashionshop;Username=postgres;Timeout=2"));
@@ -187,6 +189,10 @@ public abstract class ShopController(Shop db) : ControllerBase
     }
 
     protected IQueryable<Product> Visible => Db.Products.Where(p => p.Status == "ACTIVE" && Db.Categories.Any(c => c.Id == p.CategoryId && c.Status == "VISIBLE"));
+    // Dùng cùng điều kiện cho số đếm, giỏ hàng và thanh toán. Vẫn hiển thị món tạm hết hàng.
+    protected IQueryable<CartItem> VisibleCart => Db.CartItems.Where(i => i.UserProfileId == Uid &&
+        Db.ProductVariants.Any(v => v.Id == i.VariantId && v.Status == "ACTIVE" &&
+            Visible.Any(p => p.Id == v.ProductId)));
     protected IQueryable<ShippingAddress> Addresses => Db.Addresses.Where(a => a.UserProfileId == Uid).OrderByDescending(a => a.DefaultAddress).ThenByDescending(a => a.Id);
 
     protected static object Done(string message = "Thành công") => new

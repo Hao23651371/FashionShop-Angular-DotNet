@@ -348,12 +348,10 @@ type PipelineGrain = 'today' | 'week' | 'month' | 'year' | 'all';
                     <button
                       type="button"
                       class="btn btn-sm btn-success fw-semibold px-2 py-1"
-                      [disabled]="(d.todayPendingOrdersCount ?? 0) === 0"
+                      [disabled]="confirmableCount() === 0"
                       (click)="confirmAll()"
                     >
-                      <i class="bi bi-check2-all me-1"></i> Duyệt nhanh tất cả ({{
-                        d.todayPendingOrdersCount ?? 0
-                      }})
+                      <i class="bi bi-check2-all me-1"></i> Duyệt tất cả đơn đủ điều kiện ({{ confirmableCount() }})
                     </button>
                   </div>
                 </div>
@@ -417,7 +415,7 @@ type PipelineGrain = 'today' | 'week' | 'month' | 'year' | 'all';
                           </td>
                           <td class="text-end">
                             <div class="d-flex justify-content-end gap-1">
-                              @if (ord.isPending || ord.status === 'PENDING') {
+                              @if (ord.canConfirm) {
                                 <button
                                   type="button"
                                   class="btn btn-sm btn-success rounded-pill px-2 py-0 fw-semibold"
@@ -425,6 +423,8 @@ type PipelineGrain = 'today' | 'week' | 'month' | 'year' | 'all';
                                 >
                                   <i class="bi bi-check-lg"></i> Duyệt
                                 </button>
+                              } @else if (ord.status === 'PENDING') {
+                                <span class="small text-muted">Chờ thanh toán ví</span>
                               }
                               <a
                                 [routerLink]="['/admin/orders', ord.id]"
@@ -1020,9 +1020,10 @@ type PipelineGrain = 'today' | 'week' | 'month' | 'year' | 'all';
                     <button
                       type="button"
                       class="btn btn-success btn-sm"
+                      [disabled]="!po.canConfirm"
                       (click)="quickConfirm(po.id)"
                     >
-                      <i class="bi bi-check-lg me-1"></i>Duyệt
+                      <i class="bi bi-check-lg me-1"></i>{{ po.canConfirm ? 'Duyệt' : 'Chờ thanh toán ví' }}
                     </button>
                     <button
                       type="button"
@@ -1043,9 +1044,9 @@ type PipelineGrain = 'today' | 'week' | 'month' | 'year' | 'all';
               >
                 Đóng
               </button>
-              @if ((data()?.pendingOrders?.length ?? 0) > 0) {
+              @if (confirmableCount() > 0) {
                 <button type="button" class="btn btn-success btn-sm" (click)="confirmAll()">
-                  <i class="bi bi-check2-all me-1"></i>Duyệt tất cả
+                  <i class="bi bi-check2-all me-1"></i>Duyệt {{ confirmableCount() }} đơn đủ điều kiện
                 </button>
               }
             </div>
@@ -1074,6 +1075,9 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   readonly loading = signal(true);
   readonly exporting = signal(false);
   readonly data = signal<any>(null);
+  readonly confirmableCount = computed(() =>
+    (this.data()?.pendingOrders ?? []).filter((o: { canConfirm: boolean }) => o.canConfirm).length
+  );
 
   readonly chartGrain = signal<ChartGrain>('today');
   readonly pipelineGrain = signal<PipelineGrain>('today');

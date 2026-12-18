@@ -26,6 +26,7 @@ export class CartComponent implements OnInit {
   readonly items = signal<CartItemDto[]>([]);
   readonly cartCount = signal(0);
   readonly subtotal = signal(0);
+  readonly shippingFee = signal(0);
   readonly busyId = signal<number | null>(null);
 
   ngOnInit(): void {
@@ -40,6 +41,7 @@ export class CartComponent implements OnInit {
         this.items.set(res.items);
         this.cartCount.set(res.cartCount);
         this.subtotal.set(res.subtotal);
+        this.shippingFee.set(res.shippingFee);
         this.auth.updateCounts({ cartCount: res.cartCount });
         this.loading.set(false);
       },
@@ -112,6 +114,7 @@ export class CartComponent implements OnInit {
         this.items.set([]);
         this.cartCount.set(0);
         this.subtotal.set(0);
+        this.shippingFee.set(0);
         this.auth.updateCounts({ cartCount: 0 });
         this.toast.success('Đã dọn sạch giỏ hàng.');
       },

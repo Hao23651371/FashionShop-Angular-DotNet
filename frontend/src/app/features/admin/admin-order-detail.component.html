@@ -119,6 +119,9 @@
             <i class="bi bi-sliders text-primary me-2"></i>Xử lý đơn hàng
           </h2>
           <div class="d-grid gap-2">
+            @if (d.order.paymentMethod === 'E_WALLET' && d.order.paymentStatus === 'UNPAID' && d.order.status === 'PENDING') {
+              <p class="alert alert-warning mb-0">Đang chờ khách thanh toán ví. Đơn sẽ tự hủy nếu quá 10 phút.</p>
+            }
             @if (d.actions?.canConfirm) {
               <button
                 type="button"

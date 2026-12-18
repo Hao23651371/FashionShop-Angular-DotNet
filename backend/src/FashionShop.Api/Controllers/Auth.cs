@@ -47,7 +47,7 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
             a.Email,
             a.Role,
             u.FullName,
-            cartCount = Db.CartItems.Where(x => x.UserProfileId == Uid).Sum(x => x.Quantity),
+            cartCount = VisibleCart.Sum(x => x.Quantity),
             wishlistCount = Db.WishlistItems.Count(x => x.UserProfileId == Uid && Visible.Any(p => p.Id == x.ProductId))
         };
     }
@@ -164,47 +164,69 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
     public record ResetInput(string Email, string Otp, string NewPassword, string ConfirmPassword);
     record Pending(string Name, string Phone, string Password, string Code, DateTime End, long? ExistingId);
     static string Code() => RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-    async Task Send(string email, string code, string eventType = "REGISTER_OTP")
+    ObjectResult DeliveryUnavailable() => StatusCode(503, new
     {
-        if (!Demo && config["N8n:Webhook"] is { Length: > 0 } url)
+        code = "SERVICE_UNAVAILABLE",
+        message = "Chưa gửi được mã xác thực. Vui lòng thử lại sau.",
+        traceId = HttpContext.TraceIdentifier
+    });
+
+    async Task<bool> Send(string email, string code, string? name, bool reset = false)
+    {
+        if (Demo)
+            return true;
+
+        var recipientName = string.IsNullOrWhiteSpace(name) ? "Quý khách" : name.Trim();
+        var subject = reset ? "Đặt lại mật khẩu Fashion Shop" : "Xác thực tài khoản Fashion Shop";
+        var htmlContent = OtpEmail.Render(reset, recipientName, code);
+        var logger = HttpContext.RequestServices.GetRequiredService<ILogger<AuthController>>();
+        // Không gửi mã xác thực vào luồng đơn hàng (có nhánh Google Sheets).
+        if (config["N8n:OtpWebhook"] is { Length: > 0 } url)
         {
             using var client = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
-            client.Timeout = TimeSpan.FromSeconds(5);
+            client.Timeout = TimeSpan.FromSeconds(8);
             try
             {
                 using var result = await client.PostAsJsonAsync(url, new
-            {
-                eventType, email, otp = code, expiresInSeconds = 300,
-                toEmail = email, otpCode = code, recipientName = "Khách hàng",
-                subject = eventType == "REGISTER_OTP" ? "Xác thực đăng ký FashionShop" : "Đặt lại mật khẩu FashionShop",
-                actionText = eventType == "REGISTER_OTP" ? "xác thực tài khoản" : "đặt lại mật khẩu",
-                htmlContent = $"<p>Mã xác nhận FashionShop của bạn là <strong>{code}</strong>. Mã có hiệu lực trong 5 phút.</p>"
-            });
+                {
+                    eventType = reset ? "RESET_PASSWORD_OTP" : "REGISTER_OTP",
+                    toEmail = email, subject, htmlContent
+                });
                 if (result.IsSuccessStatusCode)
-                    return;
+                    return true;
+                logger.LogWarning("n8n OTP returned HTTP {Status}", (int)result.StatusCode);
             }
-            catch (Exception e)when (e is HttpRequestException or TaskCanceledException)
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
             {
+                logger.LogWarning("n8n OTP unavailable ({Type})", e.GetType().Name);
             }
         }
 
-        if (Demo)
-            return;
         var smtp = config.GetSection("Smtp");
         if (string.IsNullOrWhiteSpace(smtp["Host"]) || string.IsNullOrWhiteSpace(smtp["From"]))
-            throw new Fault(503, "Chưa cấu hình SMTP");
-        using var mailer = new SmtpClient(smtp["Host"], smtp.GetValue("Port", 587))
         {
-            EnableSsl = true,
-            Credentials = new NetworkCredential(smtp["User"], smtp["Password"])
-        };
+            logger.LogWarning("OTP delivery unavailable. Check N8n:OtpWebhook or SMTP configuration.");
+            return false;
+        }
         try
         {
-            await mailer.SendMailAsync(smtp["From"]!, email, "FashionShop OTP", "Mã xác nhận có hiệu lực 5 phút: " + code);
+            using var mailer = new SmtpClient(smtp["Host"], smtp.GetValue("Port", 587))
+            {
+                EnableSsl = true,
+                Credentials = new NetworkCredential(smtp["User"], smtp["Password"])
+            };
+            using var message = new MailMessage(smtp["From"]!, email, subject, htmlContent)
+            {
+                IsBodyHtml = true, BodyEncoding = Encoding.UTF8, SubjectEncoding = Encoding.UTF8
+            };
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await mailer.SendMailAsync(message, timeout.Token);
+            return true;
         }
-        catch (SmtpException)
+        catch (Exception e) when (e is SmtpException or OperationCanceledException or FormatException)
         {
-            throw new Fault(503, "Không gửi được email");
+            logger.LogWarning("OTP SMTP failed ({Type})", e.GetType().Name);
+            return false;
         }
     }
 
@@ -233,12 +255,12 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
         Check((existing == null || existing is { EmailVerified: false, Role: "CUSTOMER", Status: "ACTIVE" })
             && (owner == null || owner.Id == existing?.Id), "Email hoặc điện thoại đã tồn tại", 409);
         var pending = new Pending(r.FullName.Trim(), phone, BCrypt.Net.BCrypt.HashPassword(r.Password), Code(), Now.AddMinutes(5), existing?.Id);
-        await Send(email, pending.Code);
+        if (!await Send(email, pending.Code, pending.Name)) return DeliveryUnavailable();
         cache.Set("register:" + email, pending, TimeSpan.FromMinutes(Demo ? 30 : 5));
         return new
         {
             email,
-            message = "Đã tạo OTP",
+            message = "Vui lòng kiểm tra email để lấy mã xác thực.",
             expiresInSeconds = 300
         };
     }
@@ -253,9 +275,9 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
             Code = Code(),
             End = Now.AddMinutes(5)
         };
-        await Send(email, p.Code);
+        if (!await Send(email, p.Code, p.Name)) return DeliveryUnavailable();
         cache.Set("register:" + email, p, TimeSpan.FromMinutes(Demo ? 30 : 5));
-        return Done();
+        return Done("Vui lòng kiểm tra email để lấy mã mới.");
     }
 
     [HttpPost("auth/register/verify-otp")]
@@ -300,13 +322,14 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
         var a = Get(Lookup(r.Credential));
         a.VerificationCode = Code();
         a.VerificationExpiry = Now.AddMinutes(5);
-        await Send(a.Email, a.VerificationCode, "RESET_PASSWORD_OTP");
+        var name = await Db.UserProfiles.Where(u => u.AccountId == a.Id).Select(u => u.FullName).FirstOrDefaultAsync();
+        if (!await Send(a.Email, a.VerificationCode, name, reset: true)) return DeliveryUnavailable();
         Db.SaveChanges();
         return new
         {
             a.Email,
             maskedCredential = a.Email[..1] + "***" + a.Email[a.Email.IndexOf('@')..],
-            message = "Đã tạo OTP"
+            message = "Vui lòng kiểm tra email để lấy mã xác thực."
         };
     }
 

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using System.Text.Json.Serialization;
 
 [Authorize]
-public sealed partial class CheckoutController(Shop db, IConfiguration config, IHttpClientFactory clients) : ShopController(db)
+public sealed partial class CheckoutController(Shop db, IConfiguration config, OrderLifecycle lifecycle) : ShopController(db)
 {
     IQueryable<CartItem> CartRows => Db.CartItems.Where(i => i.UserProfileId == Uid);
 
@@ -32,7 +32,13 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
 
     List<Line> Lines(long? id = null, int qty = 1, bool checkout = true)
     {
-        List<Line> rows = id.HasValue ? [Read(id.Value, qty)] : CartRows.OrderByDescending(i => i.AddedAt).ToList().Select(i => Read(i.VariantId, i.Quantity, i.Id)).ToList();
+        List<Line> rows = id.HasValue ? [Read(id.Value, qty)] :
+            (from i in VisibleCart
+             join v in Db.ProductVariants on i.VariantId equals v.Id
+             join p in Db.Products on v.ProductId equals p.Id
+             orderby i.AddedAt descending
+             select new Line(i.Id, p, v, i.Quantity)).ToList();
+        Check(rows.All(i => i.Quantity > 0));
         if (checkout)
         {
             Check(rows.Count > 0, "Giỏ hàng trống");
@@ -53,6 +59,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
             itemQuantity,
             cartCount = items.Sum(i => i.Quantity),
             subtotal = items.Sum(i => i.LineSubtotal),
+            shippingFee = items.Count == 0 ? 0 : Shipping(items),
             message = "Đã cập nhật giỏ hàng"
         };
     }
@@ -100,8 +107,9 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
         return Summary(0);
     }
 
-    static decimal Discount(Coupon c, List<Line> rows) => c.Discount(rows.Where(i => c.ApplicableCategoryId == null || i.Product.CategoryId == c.ApplicableCategoryId).Sum(i => i.LineSubtotal), Fee);
-    const decimal Fee = 30000;
+    static decimal Discount(Coupon c, List<Line> rows) => c.Discount(rows.Where(i => c.ApplicableCategoryId == null || i.Product.CategoryId == c.ApplicableCategoryId).Sum(i => i.LineSubtotal), Shipping(rows));
+    // Ngưỡng tính theo giá bán hiện tại của toàn giỏ, trước khi trừ voucher.
+    static decimal Shipping(List<Line> rows) => Rules.CalculateShippingFee(rows.Sum(i => i.LineSubtotal));
     string? Reason(Coupon c, List<Line> rows)
     {
         if (c.Status != "ACTIVE" || c.StartDate > Now || c.EndDate < Now || c.Quantity <= c.UsedCount)
@@ -110,6 +118,8 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
             return "Chưa đủ giá trị đơn tối thiểu";
         if (c.ApplicableCategoryId != null && !rows.Any(i => i.Product.CategoryId == c.ApplicableCategoryId))
             return "Sai danh mục";
+        if (c.DiscountType == "FREESHIP" && Shipping(rows) == 0)
+            return "Đơn từ 1.000.000 ₫ đã được miễn phí giao hàng. Bạn có thể chọn mã khác.";
         var orders = Db.Orders.Where(o => o.UserProfileId == Uid);
         if (c.TargetCustomerType == "NEW_CUSTOMER" && orders.Any())
             return "Chỉ dành cho khách mới";
@@ -127,6 +137,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
             variantId = Get(Db.ProductVariants.Where(v => v.ProductId == productId && v.Status == "ACTIVE" && v.StockQuantity > 0).OrderBy(v => v.Id).FirstOrDefault()).Id;
         var items = Lines(variantId, quantity);
         var subtotal = items.Sum(i => i.LineSubtotal);
+        var fee = Rules.CalculateShippingFee(subtotal);
         var u = Get(Db.UserProfiles.Find(Uid));
         var now = Now;
         var availableCoupons = Db.Coupons.Where(c => c.Status == "ACTIVE" && c.StartDate <= now && c.EndDate >= now).ToList().Select(c =>
@@ -157,8 +168,8 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
             buyNowProductId = variantId.HasValue ? (long? )items[0].ProductId : null,
             items,
             subtotal,
-            shippingFee = Fee,
-            grandTotal = subtotal + Fee,
+            shippingFee = fee,
+            grandTotal = subtotal + fee,
             recipientName = u.FullName,
             recipientPhone = u.PhoneNumber,
             addresses = Addresses.ToList(),
@@ -170,7 +181,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
                 bankAccount = config["Bank:Account"],
                 bankHolder = config["Bank:Holder"],
                 bankMemo = "FashionShop",
-                bankQrUrl = Qr(subtotal + Fee, "FashionShop")
+                bankQrUrl = Qr(subtotal + fee, "FashionShop")
             }
         };
     }
@@ -181,17 +192,18 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
     {
         var rows = Lines(r.BuyNowVariantId, r.BuyNowQuantity ?? 1);
         var subtotal = rows.Sum(i => i.LineSubtotal);
+        var fee = Rules.CalculateShippingFee(subtotal);
         var c = FindCode(r.CouponCode);
         var message = c == null ? "Mã không tồn tại" : Reason(c, rows);
         var discountAmount = message == null ? Discount(c!, rows) : 0;
-        var totalAmount = subtotal + Fee - discountAmount;
+        var totalAmount = subtotal + fee - discountAmount;
         return new
         {
             valid = message == null,
             message,
             subtotal,
             discountAmount,
-            shippingFee = Fee,
+            shippingFee = fee,
             totalAmount,
             bankQrUrl = Qr(totalAmount, "FashionShop")
         };
@@ -199,13 +211,6 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public record PlaceInput(string RecipientName, string RecipientPhone, long? AddressId, string? NewAddress, bool SaveAsDefault, string? Note, string PaymentMethod, string? CouponCode, long? BuyNowVariantId, int? BuyNowQuantity);
-    void Stock(ProductVariant v, int delta, long orderId, long? actor = null)
-    {
-        v.StockQuantity += delta;
-        v.Version++;
-        Db.History.Add(new() { VariantId = v.Id, QuantityChange = delta, StockAfter = v.StockQuantity, OrderId = orderId, Type = delta < 0 ? "SALE" : "CANCELLED_ORDER", CreatedAt = Now, PerformedById = actor });
-    }
-
     [HttpPost("orders")]
     public async Task<object> Place(PlaceInput r)
     {
@@ -225,6 +230,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
         }
         var rows = Lines(r.BuyNowVariantId, r.BuyNowQuantity ?? 1);
         var subtotal = rows.Sum(i => i.LineSubtotal);
+        var fee = Rules.CalculateShippingFee(subtotal);
         var c = FindCode(r.CouponCode);
         if (!string.IsNullOrWhiteSpace(r.CouponCode))
         {
@@ -263,8 +269,8 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
             ShippingAddress = address,
             Subtotal = subtotal,
             DiscountAmount = discount,
-            ShippingFee = Fee,
-            TotalAmount = subtotal + Fee - discount,
+            ShippingFee = fee,
+            TotalAmount = subtotal + fee - discount,
             CreatedAt = Now,
             Note = r.Note
         };
@@ -272,15 +278,18 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
         Db.SaveChanges();
         foreach (var i in rows)
         {
-            Stock(i.Variant, -i.Quantity, o.Id);
+            lifecycle.Stock(i.Variant, -i.Quantity, o.Id);
             Db.OrderItems.Add(new() { OrderId = o.Id, VariantId = i.VariantId, ProductName = i.ProductName, Size = i.Size, Color = i.Color, Quantity = i.Quantity, UnitPrice = i.UnitPrice });
         }
 
         if (!r.BuyNowVariantId.HasValue)
-            CartRows.ExecuteDelete();
+        {
+            var purchasedIds = rows.Select(i => i.CartItemId).ToArray();
+            CartRows.Where(i => purchasedIds.Contains(i.Id)).ExecuteDelete();
+        }
         Db.SaveChanges();
         tx.Commit();
-        await Notify(o, "ORDER_CREATED");
+        await lifecycle.Notify(o, "ORDER_CREATED");
         return Placed(o);
     }
 
@@ -289,50 +298,4 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, I
         return StatusCode(201, new { orderId = o.Id, o.OrderCode, o.Status, o.PaymentMethod, o.PaymentStatus, o.Subtotal, o.DiscountAmount, o.ShippingFee, o.TotalAmount, paymentRedirectUrl = o.PaymentMethod == "E_WALLET" ? "/checkout/payment/" + o.Id : null, bankQrUrl = o.PaymentMethod == "BANK_TRANSFER" ? Qr(o.TotalAmount, o.OrderCode) : null });
     }
 
-    async Task Notify(Orders o, string type = "ORDER_STATUS_UPDATED")
-    {
-        if (config["N8n:Webhook"] is not { Length: > 0 } url)
-            return;
-        using var client = clients.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(4);
-        try
-        {
-            var customerEmail = await (from u in Db.UserProfiles
-                join a in Db.Accounts on u.AccountId equals a.Id
-                where u.Id == o.UserProfileId select a.Email).FirstOrDefaultAsync();
-            var rows = await (from i in Db.OrderItems
-                join v in Db.ProductVariants on i.VariantId equals v.Id
-                where i.OrderId == o.Id
-                select new { i.ProductName, i.Size, i.Color, i.Quantity, i.UnitPrice, v.StockQuantity }).ToListAsync();
-            var low = rows.Where(x => x.StockQuantity <= 5).ToList();
-            var state = o.Status switch
-            {
-                "PENDING" => "Chờ xác nhận", "CONFIRMED" => "Đã xác nhận", "SHIPPING" => "Đang giao",
-                "COMPLETED" => "Hoàn thành", "CANCELLED" => "Đã hủy", _ => o.Status
-            };
-            var created = type == "ORDER_CREATED";
-            var payload = new
-            {
-                eventType = type, orderId = o.Id, o.OrderCode, o.Status, o.PaymentMethod, o.PaymentStatus,
-                orderStatus = o.Status, orderStatusText = state, notifyAdmin = created, totalAmountRaw = o.TotalAmount,
-                totalAmount = o.TotalAmount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")),
-                actionMessage = created ? "Đơn hàng đã được tạo" : $"Cập nhật đơn hàng • {state}",
-                customerEmail, o.RecipientName, o.RecipientPhone, o.ShippingAddress, createdAt = o.CreatedAt.Local(),
-                paymentMethodText = o.PaymentMethod switch { "COD" => "Thanh toán khi nhận hàng", "BANK_TRANSFER" => "Chuyển khoản", _ => "Ví điện tử" },
-                paymentStatusText = o.PaymentStatus switch { "PAID" => "Đã thanh toán", "FAILED" => "Thất bại", _ => "Chưa thanh toán" },
-                isPaid = o.PaymentStatus == "PAID",
-                items = rows.Select(x => new { x.ProductName, x.Size, x.Color, x.Quantity, x.UnitPrice }),
-                hasLowStock = low.Count > 0,
-                lowStockItems = low.Select(x => new { x.ProductName, x.Size, x.Color, remainingStock = x.StockQuantity }),
-                lowStockHtml = string.Concat(low.Select(x => "<p>" + System.Net.WebUtility.HtmlEncode(
-                    $"{x.ProductName} ({x.Size} / {x.Color}) còn {x.StockQuantity}") + "</p>"))
-            };
-            using var response = await client.PostAsJsonAsync(url, payload);
-            response.EnsureSuccessStatusCode();
-        }
-        catch (Exception)
-        {
-            HttpContext.RequestServices.GetRequiredService<ILogger<CheckoutController>>().LogWarning("Webhook failed for order {Id}", o.Id);
-        }
-    }
 }
