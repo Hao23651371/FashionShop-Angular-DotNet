@@ -19,6 +19,10 @@ if (dev)
     var local = Path.GetFullPath(Path.Combine(b.Environment.ContentRootPath, "../../.local/chat.local.json"));
     if (File.Exists(local))
         b.Configuration.AddJsonFile(local, optional: true, reloadOnChange: false).AddEnvironmentVariables().AddCommandLine(args);
+    // Khóa MCP chỉ dành cho máy phát triển, tách quyền đọc và tạo voucher.
+    var mcpLocal = Path.GetFullPath(Path.Combine(b.Environment.ContentRootPath, "../../.local/mcp.local.json"));
+    if (File.Exists(mcpLocal))
+        b.Configuration.AddJsonFile(mcpLocal, optional: true, reloadOnChange: true).AddEnvironmentVariables().AddCommandLine(args);
 }
 var key = b.Configuration["Jwt:Key"] ?? (dev ? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) : "");
 if (Encoding.UTF8.GetByteCount(key) < 32)
