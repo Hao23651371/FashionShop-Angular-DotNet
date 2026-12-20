@@ -58,6 +58,8 @@ export interface CouponPreviewResponse {
 }
 
 export interface PlaceOrderRequest {
+  expectedItems?: Pick<CartItemDto, 'variantId' | 'quantity' | 'unitPrice'>[];
+  expectedTotal?: number;
   recipientName: string;
   recipientPhone: string;
   addressId?: number | null;

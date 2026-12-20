@@ -6,7 +6,10 @@ public sealed class OrderLifecycle(Shop db, IConfiguration config, IHttpClientFa
 
     public void Stock(ProductVariant v, int delta, long orderId, long? actor = null)
     {
-        v.StockQuantity += delta;
+        var remaining = (long)v.StockQuantity + delta;
+        if (remaining is < 0 or > int.MaxValue)
+            throw new Fault(409, "Tồn kho không hợp lệ. Vui lòng kiểm tra lại số lượng.");
+        v.StockQuantity = (int)remaining;
         v.Version++;
         db.History.Add(new() { VariantId = v.Id, QuantityChange = delta, StockAfter = v.StockQuantity, OrderId = orderId, Type = delta < 0 ? "SALE" : "CANCELLED_ORDER", CreatedAt = DateTime.UtcNow, PerformedById = actor });
     }
@@ -63,6 +66,8 @@ public sealed class OrderLifecycle(Shop db, IConfiguration config, IHttpClientFa
                 lowStockHtml = string.Concat(low.Select(x => "<p>" + System.Net.WebUtility.HtmlEncode(
                     $"{x.ProductName} ({x.Size} / {x.Color}) còn {x.StockQuantity}") + "</p>"))
             };
+            if (config["N8n:WebhookKey"] is { Length: > 0 } key)
+                client.DefaultRequestHeaders.Add("X-Api-Key", key);
             using var response = await client.PostAsJsonAsync(url, payload);
             response.EnsureSuccessStatusCode();
         }

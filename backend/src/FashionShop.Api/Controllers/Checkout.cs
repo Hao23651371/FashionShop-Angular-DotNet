@@ -69,6 +69,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
     [HttpPost("cart/items")]
     public object Add(AddInput r)
     {
+        using var tx = LockCart();
         var line = Read(r.VariantId, r.Quantity);
         Check(line.StockQuantity > 0, "Hết hàng");
         var row = CartRows.SingleOrDefault(i => i.VariantId == r.VariantId) ?? new CartItem
@@ -81,21 +82,27 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
             Db.Add(row);
         row.Quantity = (int)Math.Min(line.StockQuantity, (long)row.Quantity + r.Quantity);
         Db.SaveChanges();
-        return Summary(row.Quantity);
+        var result = Summary(row.Quantity);
+        tx.Commit();
+        return result;
     }
 
     [HttpPut("cart/items/{cartItemId}")]
     public object Update(long cartItemId, QuantityInput r)
     {
+        using var tx = LockCart();
         var row = Get(Db.CartItems.Find(cartItemId));
         Check(row.UserProfileId == Uid, "Không có quyền", 403);
         var quantity = r.Quantity <= 0 ? 0 : Math.Min(r.Quantity, Read(row.VariantId, r.Quantity).StockQuantity);
+        Check(r.Quantity <= 0 || quantity > 0, "Sản phẩm vừa hết hàng. Bạn có thể xóa khỏi giỏ.", 409);
         if (quantity == 0)
             Db.Remove(row);
         else
             row.Quantity = quantity;
         Db.SaveChanges();
-        return Summary(quantity);
+        var result = Summary(quantity);
+        tx.Commit();
+        return result;
     }
 
     [HttpDelete("cart/items/{cartItemId}")]
@@ -103,8 +110,27 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
     [HttpDelete("cart")]
     public object Clear()
     {
+        using var tx = LockCart();
         CartRows.ExecuteDelete();
-        return Summary(0);
+        var result = Summary(0);
+        tx.Commit();
+        return result;
+    }
+
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction LockCart()
+    {
+        var tx = Db.Database.BeginTransaction();
+        try
+        {
+            // Khóa theo khách hàng kể cả khi chưa có dòng giỏ cho SKU này.
+            Db.Database.ExecuteSqlInterpolated($"SELECT pg_advisory_xact_lock({-Uid})");
+            return tx;
+        }
+        catch
+        {
+            tx.Dispose();
+            throw;
+        }
     }
 
     static decimal Discount(Coupon c, List<Line> rows) => c.Discount(rows.Where(i => c.ApplicableCategoryId == null || i.Product.CategoryId == c.ApplicableCategoryId).Sum(i => i.LineSubtotal), Shipping(rows));
@@ -209,8 +235,11 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
         };
     }
 
+    public record ExpectedLine(long VariantId, int Quantity, decimal UnitPrice);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-    public record PlaceInput(string RecipientName, string RecipientPhone, long? AddressId, string? NewAddress, bool SaveAsDefault, string? Note, string PaymentMethod, string? CouponCode, long? BuyNowVariantId, int? BuyNowQuantity);
+    public record PlaceInput(string RecipientName, string RecipientPhone, long? AddressId, string? NewAddress, bool SaveAsDefault, string? Note, string PaymentMethod, string? CouponCode, long? BuyNowVariantId, int? BuyNowQuantity,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExpectedLine[]? ExpectedItems = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ExpectedTotal = null);
     [HttpPost("orders")]
     public async Task<object> Place(PlaceInput r)
     {
@@ -222,6 +251,26 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
         var key = Request.Headers["Idempotency-Key"].ToString().Trim();
         Check(key.Length <= 128);
         var hash = Convert.ToHexString(SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)));
+        // Chỉ thử lại giao dịch chắc chắn đã bị hủy, không gửi lại webhook.
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await PlaceOnce(r, key, hash);
+            }
+            catch (Exception ex) when (ex is DbUpdateConcurrencyException ||
+                ex.GetBaseException() is Npgsql.PostgresException { SqlState: "40001" or "40P01" })
+            {
+                if (attempt >= 2)
+                    throw new Fault(409, "Tồn kho hoặc voucher vừa thay đổi. Vui lòng tải lại trang.");
+                Db.ChangeTracker.Clear();
+                await Task.Delay(Random.Shared.Next(20, 80), HttpContext.RequestAborted);
+            }
+        }
+    }
+
+    async Task<object> PlaceOnce(PlaceInput r, string key, string hash)
+    {
         using var tx = Db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
         if (key.Length > 0 && Db.Orders.SingleOrDefault(x => x.UserProfileId == Uid && x.IdempotencyKey == key) is Orders existing)
         {
@@ -229,18 +278,24 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
             return Placed(existing);
         }
         var rows = Lines(r.BuyNowVariantId, r.BuyNowQuantity ?? 1);
+        if (r.ExpectedItems is { } expected)
+            Check(expected.All(i => i != null) && expected.OrderBy(i => i.VariantId).SequenceEqual(
+                rows.Select(i => new ExpectedLine(i.VariantId, i.Quantity, i.UnitPrice)).OrderBy(i => i.VariantId)),
+                "Sản phẩm, số lượng hoặc giá đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.", 409);
         var subtotal = rows.Sum(i => i.LineSubtotal);
         var fee = Rules.CalculateShippingFee(subtotal);
         var c = FindCode(r.CouponCode);
         if (!string.IsNullOrWhiteSpace(r.CouponCode))
         {
             Check(c != null, "Mã không tồn tại");
-            if (Reason(c!, rows)is string error)
-                throw new Fault(400, error);
+            if (Reason(c!, rows) is string error)
+                throw new Fault(c!.UsedCount >= c.Quantity ? 409 : 400, error);
             c!.UsedCount++;
         }
 
         var discount = c == null ? 0 : Discount(c, rows);
+        Check(r.ExpectedTotal == null || r.ExpectedTotal == subtotal + fee - discount,
+            "Tổng thanh toán đã thay đổi. Vui lòng tải lại trang và kiểm tra voucher.", 409);
         string address;
         if (r.AddressId != null)
             address = Get(Addresses.SingleOrDefault(a => a.Id == r.AddressId)).Address;

@@ -187,6 +187,8 @@ public sealed class AuthController(Shop db, SymmetricSecurityKey key, IConfigura
             client.Timeout = TimeSpan.FromSeconds(8);
             try
             {
+                if (config["N8n:WebhookKey"] is { Length: > 0 } key)
+                    client.DefaultRequestHeaders.Add("X-Api-Key", key);
                 using var result = await client.PostAsJsonAsync(url, new
                 {
                     eventType = reset ? "RESET_PASSWORD_OTP" : "REGISTER_OTP",

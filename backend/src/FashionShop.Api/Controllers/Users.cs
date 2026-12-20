@@ -69,6 +69,23 @@ public sealed class UsersController(Shop db) : ShopController(db)
         return StatusCode(201, Row(a));
     }
 
+    // Hai quản trị viên không thể đồng thời khóa hoặc hạ quyền lẫn nhau.
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction BeginAdminChange()
+    {
+        var tx = Db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable);
+        try
+        {
+            Check(Db.Accounts.Any(a => a.Id == Aid && a.Role == "ADMIN" && a.Status == "ACTIVE"),
+                "Bạn không còn quyền quản lý tài khoản", 403);
+            return tx;
+        }
+        catch
+        {
+            tx.Dispose();
+            throw;
+        }
+    }
+
     Account Other(long id)
     {
         Check(id != Aid, "Không thể thao tác trên chính mình");
@@ -101,17 +118,20 @@ public sealed class UsersController(Shop db) : ShopController(db)
     [HttpPatch("admin/users/{id}/role")]
     public object Role(long id, RoleInput r)
     {
+        using var tx = BeginAdminChange();
         Check(r.Role is "ADMIN" or "STAFF" or "CUSTOMER");
         var a = Other(id);
         a.Role = r.Role;
         Revoke(id);
         Db.SaveChanges();
+        tx.Commit();
         return Row(a);
     }
 
     [HttpPatch("admin/users/{id}/toggle-status")]
     public object Toggle(long id)
     {
+        using var tx = BeginAdminChange();
         var a = Other(id);
         var uid = Get(Db.UserProfiles.SingleOrDefault(x => x.AccountId == id)).Id;
         if (a.Status == "ACTIVE")
@@ -119,12 +139,14 @@ public sealed class UsersController(Shop db) : ShopController(db)
         a.Status = a.Status == "ACTIVE" ? "BANNED" : "ACTIVE";
         Revoke(id);
         Db.SaveChanges();
+        tx.Commit();
         return Row(a);
     }
 
     [HttpDelete("admin/users/{id}")]
     public object Delete(long id)
     {
+        using var tx = BeginAdminChange();
         var a = Other(id);
         var u = Get(Db.UserProfiles.SingleOrDefault(x => x.AccountId == id));
         Check(!Db.Orders.Any(o => o.UserProfileId == u.Id), "Đã có đơn hàng", 409);
@@ -137,6 +159,7 @@ public sealed class UsersController(Shop db) : ShopController(db)
         Db.Remove(u);
         Db.Remove(a);
         Db.SaveChanges();
+        tx.Commit();
         return Done();
     }
 }

@@ -1,30 +1,77 @@
-# FashionShop · Angular và .NET
+# FashionShop
 
-Đồ án cửa hàng thời trang chuyển từ Java sang Angular 21 SSR và ASP.NET Core Web API .NET 10. Backend chia thành các lớp API, Application, Domain và Infrastructure, dùng PostgreSQL 17 và pgvector. Giao diện khách hàng và quản trị dùng chung API dưới `/api/v1`.
+FashionShop là đồ án website bán quần áo, gồm **cửa hàng cho khách mua sắm** và **trang quản trị cho nhân viên**. Khách có thể chọn màu, kích cỡ, áp mã giảm giá và theo dõi đơn hàng. Nhân viên xử lý đơn và quản lý tồn kho theo từng biến thể sản phẩm (SKU).
 
-## Chức năng và quyền truy cập
+Dự án được chuyển từ Java sang Angular 21 SSR và ASP.NET Core Web API (.NET 10). Dữ liệu được lưu trong PostgreSQL 17. Phần tìm kiếm sản phẩm bằng AI sử dụng pgvector.
+
+[Chạy trên máy cá nhân](#cai-dat) · [Thử mua hàng](#dung-thu) · [Tích hợp tùy chọn](#tich-hop) · [Xử lý lỗi](#xu-ly-loi)
+
+## Người dùng có thể làm gì?
 
 | Vai trò | Chức năng |
-|---|---|
-| Khách chưa đăng nhập | Xem danh mục, tìm kiếm, lọc sản phẩm và khuyến mãi, hỏi chatbot, đăng ký và khôi phục mật khẩu qua OTP |
-| CUSTOMER | Quản lý hồ sơ, địa chỉ, yêu thích và giỏ hàng. Mua ngay hoặc đặt từ giỏ, áp mã giảm giá, xem đơn của mình, hủy khi đang chờ xác nhận |
-| STAFF | Vào khu quản trị, xem dashboard và thống kê, cập nhật mục tiêu, quản lý danh mục, sản phẩm, kho, đơn hàng, voucher, xem cài đặt, xuất báo cáo và xây lại chỉ mục vector |
-| ADMIN | Có các quyền của STAFF và quản lý tài khoản, đổi vai trò, khóa, mở khóa, đặt lại mật khẩu và xóa tài khoản theo điều kiện của API |
+| --- | --- |
+| Khách truy cập | Xem sản phẩm và khuyến mãi, tìm kiếm, lọc, hỏi chatbot, đăng ký và khôi phục mật khẩu qua OTP |
+| Khách hàng (`CUSTOMER`) | Quản lý hồ sơ, địa chỉ, danh sách yêu thích và giỏ hàng. Mua ngay, dùng voucher, theo dõi và hủy đơn đang chờ xác nhận |
+| Nhân viên (`STAFF`) | Quản lý danh mục, sản phẩm, nhập kho, kiểm kê, xử lý đơn và voucher. Xem doanh thu, đặt mục tiêu và xuất báo cáo |
+| Quản trị viên (`ADMIN`) | Có các quyền của nhân viên và quyền quản lý tài khoản, phân vai trò, khóa hoặc mở khóa tài khoản |
 
-STAFF hiện có cả quyền xóa sản phẩm, danh mục và voucher theo điều kiện nghiệp vụ. Trang `/admin/users` và API `/api/v1/admin/users` dành riêng cho ADMIN. Quản lý hồ sơ cá nhân tại `/admin/account` là chức năng riêng. Access token dùng Bearer, refresh token lưu trong cookie HttpOnly. Xem [cấu hình backend](backend/README.md) và [hợp đồng API](docs/api-contract.md).
+**Thanh toán** hỗ trợ COD, chuyển khoản qua VietQR với xác nhận thủ công và ví điện tử mô phỏng. Đơn ví chưa trả tiền sẽ tự hủy sau 10 phút. Khi hủy đơn, hệ thống hoàn tồn kho và trả lượt voucher đã dùng.
 
-Đơn đi từ PENDING → CONFIRMED → SHIPPING → COMPLETED. Khách chỉ hủy đơn PENDING của mình. Nhân viên có thể hủy khi PENDING hoặc CONFIRMED. Hủy đơn hoàn lại tồn kho và lượt dùng voucher nếu có. COD thu khi nhận hàng, chuyển khoản dùng VietQR và xác nhận thủ công. Ví điện tử là mô phỏng thành công, thất bại hoặc hết hạn sau 10 phút.
+**Phí giao hàng** là 30.000 ₫ cho đơn dưới 1.000.000 ₫. Từ 1.000.000 ₫ được miễn phí. Ngưỡng này tính theo giá bán sau giảm giá sản phẩm, trước khi trừ voucher.
 
-## Chạy trên Windows
+<a id="cai-dat"></a>
+## Chạy trên máy cá nhân
 
-1. Cài .NET 10 SDK, Node.js 24 với npm, PostgreSQL 17 có extension vector. Tạo database trống `fashionshop`. Chọn **một** tệp SQL trong `backend/database`. Dùng `FashionShopDB_PostgreSQL.sql` để lấy dữ liệu mẫu hoặc `FashionShopDB_Schema.sql` nếu chỉ cần cấu trúc. Không nhập lại trên database đang dùng.
-2. Đặt `ConnectionStrings:Shop` bằng User Secrets của FashionShop.Api hoặc cấu hình `backend/.local/pgpass.conf` theo README backend. Với database trống chưa có tài khoản, xem hướng dẫn Bootstrap. Giữ mật khẩu, khóa API và credential n8n ngoài Git.
-3. Từ thư mục gốc, mở hai terminal và chạy lần lượt mỗi khối dưới đây. Có thể dùng Visual Studio mở `backend/FashionShop.slnx` và chạy profile http thay cho terminal đầu.
+Hướng dẫn dành cho Windows với PowerShell 7.1 trở lên. Để thử mua hàng bằng COD, bạn có thể bỏ qua phần cấu hình AI, email, n8n và MCP.
+
+### 1. Chuẩn bị
+
+| Công cụ | Mục đích |
+| --- | --- |
+| Git | Tải mã nguồn |
+| .NET 10 SDK | Biên dịch và chạy API |
+| Node.js 24 và npm | Cài thư viện và chạy Angular |
+| PostgreSQL 17, psql và pgvector | Lưu dữ liệu. Cả hai tệp SQL đều tạo extension `vector`, kể cả khi chưa bật chatbot |
+
+Cài pgvector cho đúng phiên bản PostgreSQL đang chạy. Nếu dùng lệnh bên dưới, hãy thêm thư mục `bin` của PostgreSQL vào PATH hoặc dùng pgAdmin ở bước 2. Angular CLI được cài cùng các thư viện của frontend.
+
+```powershell
+git clone https://github.com/Hao23651371/FashionShop-Angular-DotNet.git
+Set-Location FashionShop-Angular-DotNet
+```
+
+Nếu GitHub yêu cầu đăng nhập, dùng tài khoản có quyền truy cập kho mã nguồn.
+
+### 2. Tạo cơ sở dữ liệu
+
+Đảm bảo dịch vụ PostgreSQL đang chạy. Các lệnh sau dùng tài khoản PostgreSQL `postgres`, cổng mặc định `5432` và một database **mới** tên `fashionshop`. Nhập mật khẩu PostgreSQL khi được hỏi.
+
+```powershell
+createdb -h localhost -U postgres fashionshop
+psql -h localhost -U postgres -d fashionshop -v ON_ERROR_STOP=1 -f backend/database/FashionShopDB_PostgreSQL.sql
+```
+
+Lệnh trên nạp [dữ liệu mẫu](backend/database/FashionShopDB_PostgreSQL.sql) gồm 30 sản phẩm, 290 biến thể cùng các tài khoản và đơn hàng mẫu. Nếu muốn bắt đầu với cửa hàng trống, thay tên tệp trong lệnh thứ hai bằng [FashionShopDB_Schema.sql](backend/database/FashionShopDB_Schema.sql), sau đó xem [cách tạo ADMIN đầu tiên](backend/README.md#khởi-tạo-trên-windows).
+
+**Chỉ nhập một tệp, một lần trên database trống.** Nếu dùng pgAdmin, tạo database, mở Query Tool trên đúng database đó, mở tệp SQL đã chọn rồi bấm Execute. Nếu đã có dữ liệu cần giữ, bỏ qua bước nhập lại.
+
+### 3. Chạy backend
+
+Tại thư mục gốc của dự án, mở **PowerShell thứ nhất**. Thay tên tài khoản, cổng hoặc tên database nếu cấu hình của bạn khác bước 2.
 
 ```powershell
 dotnet restore backend/FashionShop.slnx
+$pgPassword = Read-Host "Mật khẩu PostgreSQL" -MaskInput
+$env:ConnectionStrings__Shop = 'Host=localhost;Port=5432;Database=fashionshop;Username=postgres;Password="' + $pgPassword.Replace('"','""') + '"'
+$env:DemoOtp = "true"
 dotnet run --project backend/src/FashionShop.Api --launch-profile http
 ```
+
+Giữ cửa sổ này mở. Truy cập [kiểm tra API](http://localhost:5000/api/v1/health) và tìm `"databaseConnected": true` trong kết quả. Các biến trên chỉ áp dụng trong cửa sổ hiện tại. Nếu dùng Visual Studio, xem [cấu hình User Secrets và profile http](backend/README.md).
+
+### 4. Chạy frontend
+
+Mở **PowerShell thứ hai** tại thư mục gốc của dự án.
 
 ```powershell
 Set-Location frontend
@@ -32,42 +79,74 @@ npm.cmd ci
 npm.cmd start
 ```
 
-Mở [cửa hàng](http://localhost:4200), [quản trị](http://localhost:4200/admin) và [kiểm tra API](http://localhost:5000/api/v1/health). Angular dev server chuyển tiếp `/api/**` đến cổng 5000.
+Mở [http://localhost:4200](http://localhost:4200). Angular chuyển tiếp các yêu cầu `/api/**` tới backend trên cổng `5000`. Giữ cả hai cửa sổ mở trong lúc sử dụng. Nhấn `Ctrl+C` ở từng cửa sổ khi muốn dừng.
 
-## Tích hợp
+Lần chạy sau có thể bỏ qua bước tạo database, nhập SQL và cài thư viện nếu các phụ thuộc chưa thay đổi. Nếu mở PowerShell mới, đặt lại các biến môi trường ở bước 3.
 
-- **Chatbot** dùng Ollama bge-m3 tạo vector 1.024 chiều trong `public.product_embedding`, tìm sản phẩm kết hợp điều kiện giá, màu, cỡ và tồn kho. Chạy `ollama pull bge-m3` và `ollama pull qwen2.5:3b`. Cấu hình Gemini hoặc mô hình cục bộ theo [hướng dẫn chatbot](docs/chatbot.md). Bản SQL mẫu cần tạo vector sau khi nhập. Worker bổ sung sản phẩm còn thiếu khi API khởi động. Có thể gọi `POST /api/v1/admin/embeddings/rebuild` bằng tài khoản STAFF hoặc ADMIN.
-- **Claude Desktop và MCP** dùng Node.js qua stdio. Sáu công cụ đọc dữ liệu và một công cụ tạo voucher dùng hai khóa riêng. Cài phụ thuộc, đặt khóa và cấu hình đường dẫn theo [hướng dẫn MCP](mcp-server/README.md). Claude cần backend và PostgreSQL hoạt động để lấy dữ liệu.
-- **OTP và đơn hàng** dùng hai webhook POST riêng của n8n trên cổng 5678. Đặt `N8n__OtpWebhook` cho `/webhook/send-otp`, `N8n__OrderWebhook` cho `/webhook/new-order`. Tắt DemoOtp khi thử gửi thật. Cần publish workflow tương ứng, cấu hình email và kết nối Google Sheets nếu dùng đồng bộ đơn. Hai webhook này chưa có bản xuất trong thư mục workflow.
-- **Báo cáo 22h** dùng [workflow mẫu](n8n-workflows/fashionshop-daily-report-pro.json). Cấu hình múi giờ Asia/Ho_Chi_Minh, thay email mẫu, gắn SMTP và Header Auth X-Api-Key khớp `API_KEYS__N8N_REPORTS` cho ba nút HTTP trước khi publish. API tổng hợp KPI, biểu đồ 7 ngày, sản phẩm, thanh toán, tồn kho theo biến thể, đề xuất và phụ lục đơn trong PDF. Cần giữ n8n, backend và PostgreSQL hoạt động khi đến giờ chạy. Tồn kho là số tại lúc xuất, doanh thu tính trên đơn không hủy, có thể gồm đơn chưa thanh toán.
+<a id="dung-thu"></a>
+## Thử mua hàng và quản lý đơn
 
-## Kiểm thử và phạm vi đã rà soát ngày 18/12/2026
+1. Mở [Đăng ký](http://localhost:4200/register), dùng địa chỉ Gmail và số điện thoại chưa tồn tại trong dữ liệu mẫu. Khi API chạy ở Development với `DemoOtp=true`, nhập mã `111111` để xác thực. Chế độ này bỏ qua việc gửi email.
+2. Đăng nhập, mở [Cửa hàng](http://localhost:4200/shop), chọn sản phẩm còn hàng, màu và kích cỡ. Thêm vào giỏ và kiểm tra số lượng trên biểu tượng giỏ hàng.
+3. Mở [Giỏ hàng](http://localhost:4200/cart), nhập địa chỉ ở bước thanh toán và chọn COD. Ghi lại mã đơn để đối chiếu bên quản trị.
+4. Đăng nhập bằng tài khoản nhân viên hoặc quản trị viên, mở [Trang quản trị](http://localhost:4200/admin) và tìm đơn vừa tạo. Kiểm tra các bước **Chờ xác nhận → Đã xác nhận → Đang giao → Hoàn thành**.
 
-Chạy từ thư mục gốc sau khi cài phụ thuộc. Bài thử chatbot cần API đang chạy và danh mục mẫu. Kiểm thử MCP dùng API mô phỏng.
+### Tạo tài khoản quản trị cho bản mẫu
 
-```powershell
-dotnet build backend/FashionShop.slnx --no-restore
-npm.cmd --prefix frontend run build
-npm.cmd --prefix frontend test -- --watch=false
-npm.cmd --prefix mcp-server test
-pwsh -File backend/tests/chatbot-smoke.ps1
+Nếu chưa có thông tin đăng nhập quản trị, hãy đăng ký **một tài khoản thứ hai** theo bước 1 và đăng xuất. Chỉ trên database thử nghiệm của riêng bạn, mở Query Tool trong pgAdmin, thay email bên dưới bằng email vừa đăng ký rồi chạy lệnh sau.
+
+```sql
+UPDATE account
+SET role = 'ADMIN'
+WHERE email = 'your-demo-account@gmail.com' AND role = 'CUSTOMER'
+RETURNING email, role;
 ```
 
-- Đã nhập thử SQL đầy đủ vào database tạm, có 69 tài khoản, 30 sản phẩm, 290 biến thể và 156 đơn. Đây là bản mẫu tại thời điểm xuất. Dữ liệu trên máy có thể thay đổi sau đó.
-- Đã thử API với ADMIN, STAFF và CUSTOMER trên database tạm. STAFF bị từ chối quản lý người dùng, CUSTOMER bị từ chối các trang quản trị đã kiểm tra. Đã thử COD đến hoàn tất, hủy, sai thứ tự trạng thái, vượt tồn, mã giảm giá không tồn tại, gửi lặp cùng khóa, ví mô phỏng thành công và thất bại. Các ca này được chạy riêng, chưa có đủ mã kiểm thử hồi quy trong repo.
-- Cả 5 tình huống chatbot đều đạt. Đã kiểm tra hợp đồng 7 công cụ MCP bằng API mô phỏng và gọi thành công 6 công cụ đọc qua stdio với API .NET và PostgreSQL trên máy. Chưa tạo voucher thật qua Claude.
-- Backend build thành công, không có cảnh báo. Kiểm tra kiểu TypeScript và template Angular đạt. Máy kiểm thử bị từ chối quyền đọc thư mục cha khi esbuild đóng gói và chạy ng test, nên chưa xác nhận bản build production và SSR.
-- Nhóm đã thử giao diện điện thoại, Postman Collection, kịch bản demo, báo cáo đồ án, sơ đồ kiến trúc, ERD, Use Case và Sequence. Luồng mua đến giao hàng mới thử một phần. Các tài liệu này do nhóm theo dõi riêng, chưa kiểm định lại trong đợt rà soát này.
+Kiểm tra đúng một dòng trả về rồi đăng nhập lại để nhận quyền mới. Từ [Quản lý tài khoản](http://localhost:4200/admin/users), ADMIN có thể tạo tài khoản STAFF. STAFF có thể xử lý đơn hàng nhưng không được quản lý tài khoản.
 
-### Đợt 1 · Giao hàng, ví và thông báo đơn
+<a id="tich-hop"></a>
+## Tích hợp tùy chọn
 
-- Giỏ hàng và checkout dùng giá bán sau sale, trước voucher. Từ 1.000.000 ₫ giao miễn phí, thấp hơn thu 30.000 ₫. Khi phí bằng 0, không áp dụng hoặc trừ lượt mã FREESHIP. Đơn cũ giữ nguyên giá đã lưu.
-- Dashboard và chi tiết đơn chặn duyệt đơn ví chưa thanh toán. Duyệt hàng loạt bỏ qua các đơn đó. Khách vẫn thanh toán được trong 10 phút.
-- WalletExpiryWorker chạy khi API khởi động và mỗi 30 giây, quét tối đa 100 đơn mỗi lượt. Ví PENDING và UNPAID quá hạn chuyển sang CANCELLED và FAILED, hoàn tồn và trả lượt voucher. Nếu API tắt, đợt quét tiếp theo xử lý khi mở lại.
-- OrderLifecycle gửi ORDER_STATUS_UPDATED sau khi lưu thay đổi, gồm duyệt nhanh, duyệt hàng loạt, hủy nhanh, khách tự hủy và hết hạn ví. Khi gửi webhook lỗi, API ghi cảnh báo và giữ kết quả đã lưu. Chưa có hàng đợi gửi lại.
-- Đã thử trên PostgreSQL tạm với webhook mô phỏng ở 999.999 ₫, 1.000.000 ₫ và 1.000.001 ₫. Đã kiểm tra duyệt đơn, bỏ qua ví chờ trả tiền, hủy tự động, hoàn kho và lượt mã. Cần thử lại email và Sheets qua n8n thật.
+| Tính năng | Cách bật |
+| --- | --- |
+| Chatbot tư vấn sản phẩm | Cài Ollama, tải `bge-m3` để tạo vector và cấu hình Gemini hoặc mô hình cục bộ theo [hướng dẫn chatbot](docs/chatbot.md). Vector lưu trong `product_embedding`. |
+| OTP qua email và thông báo đơn | Import workflow [gửi OTP](n8n-workflows/fashionshop-send-otp.json) và [thông báo đơn hàng](n8n-workflows/fashionshop-new-order.json). Cấu hình SMTP, địa chỉ email, Header Auth và URL theo [hướng dẫn n8n](backend/README.md#import-thông-báo-n8n). Tắt `DemoOtp` khi thử gửi thật. |
+| Báo cáo doanh thu lúc 22 giờ | Import [workflow báo cáo](n8n-workflows/fashionshop-daily-report-pro.json), chọn múi giờ Asia/Ho_Chi_Minh, thay email mẫu, gắn SMTP và Header Auth `X-Api-Key` khớp với `API_KEYS__N8N_REPORTS` cho các nút gọi API. Giữ các dịch vụ chạy vào giờ gửi. |
+| Claude Desktop qua MCP | [Cài MCP Server](mcp-server/README.md) để dùng 6 công cụ tra cứu và 1 công cụ tạo voucher. Khóa đọc và khóa tạo voucher được cấu hình riêng. |
+| VietQR và tải ảnh | Cấu hình thông tin ngân hàng và Cloudinary trong [backend](backend/README.md). |
 
-### Các điểm cần xử lý hoặc kiểm thử tiếp
+## Tổ chức mã nguồn
 
-1. Kiểm tra giỏ có biến thể bị ẩn, vượt tồn, hai người mua món cuối cùng, voucher hết lượt, chuyển khoản chờ đối soát và hoàn tiền đơn đã thanh toán bị hủy.
-2. Development cho phép đọc báo cáo nếu chưa đặt khóa. Đặt khóa trước khi chia sẻ môi trường. Thử lại OTP, email PDF, đồng bộ đơn, Claude Desktop và luồng trình duyệt trên môi trường chạy đủ dịch vụ.
+| Thư mục | Nội dung |
+| --- | --- |
+| [frontend/src/app](frontend/src/app) | Các trang Angular, định tuyến, dịch vụ gọi API và giao diện dùng chung |
+| [backend/src](backend/src) | ASP.NET Core Web API, các lớp Application, Domain và Infrastructure, truy cập dữ liệu bằng Entity Framework Core |
+| [backend/database](backend/database) | SQL khởi tạo cấu trúc và dữ liệu mẫu |
+| [docs](docs) | [Hợp đồng API](docs/api-contract.md), DTO, quyền truy cập và hướng dẫn chatbot |
+| [mcp-server](mcp-server) và [n8n-workflows](n8n-workflows) | Công cụ MCP và workflow tự động hóa |
+
+## Kiểm tra bản build
+
+Chạy từ thư mục gốc sau khi cài phụ thuộc.
+
+```powershell
+dotnet build backend/FashionShop.slnx
+npm.cmd --prefix frontend run build
+npm.cmd --prefix frontend test -- --watch=false
+```
+
+Để kiểm tra MCP, chạy `npm.cmd --prefix mcp-server ci` rồi `npm.cmd --prefix mcp-server test`. Để kiểm tra chatbot khi API đang chạy và đã có danh mục mẫu, chạy `pwsh -File backend/tests/chatbot-smoke.ps1`.
+
+<a id="xu-ly-loi"></a>
+## Xử lý lỗi thường gặp
+
+| Hiện tượng | Cách kiểm tra |
+| --- | --- |
+| Angular báo `ECONNREFUSED 127.0.0.1:5000` | Kiểm tra [API](http://localhost:5000/api/v1/health), chạy backend với profile `http` rồi tải lại trang. |
+| PostgreSQL báo `extension "vector" is not available` | Cài pgvector cho đúng bản PostgreSQL đang phục vụ database. Kiểm tra bằng `SELECT * FROM pg_available_extensions WHERE name = 'vector';` trước khi nhập SQL. |
+| API không kết nối được database | Kiểm tra dịch vụ PostgreSQL, tên database, cổng và mật khẩu trong cửa sổ chạy backend. |
+| Không nhận được OTP | Với bản demo, dùng mã ở bước đăng ký. Với email thật, kiểm tra webhook n8n đã publish, Header Auth và SMTP. |
+
+## Trước khi triển khai
+
+Hướng dẫn trên dành cho máy cá nhân. Khi triển khai, dùng cơ sở dữ liệu riêng, tắt OTP demo, bật HTTPS, đặt `Jwt__Key`, `FrontendOrigin` và khóa cho các tích hợp đang dùng. Không đưa mật khẩu, API key hoặc thông tin xác thực SMTP vào Git. Xem [cấu hình backend](backend/README.md) trước khi mở quyền truy cập từ bên ngoài.

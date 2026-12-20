@@ -1,0 +1,87 @@
+{
+  "name": "FashionShop - Thông báo đơn hàng",
+  "nodes": [
+    {
+      "id": "new-order",
+      "name": "Nhận sự kiện",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-order",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "position": [
+        100,
+        300
+      ],
+      "webhookId": "fashionshop-new-order"
+    },
+    {
+      "id": "format",
+      "name": "Soạn thư",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body;\nif (!['ORDER_CREATED','ORDER_STATUS_UPDATED'].includes(b.eventType) || !/^FS[A-Za-z0-9-]+$/.test(b.orderCode))\n  throw new Error('Sự kiện đơn hàng không hợp lệ');\nconst subject = 'FashionShop • ' + b.orderCode + ' • ' + b.orderStatusText;\nconst lines = [b.actionMessage, 'Mã đơn: ' + b.orderCode, b.paymentMethodText + ' • ' + b.paymentStatusText,\n  ...b.items.map(i => i.productName + ' (' + i.color + ' / ' + i.size + ') × ' + i.quantity),\n  'Phí giao hàng: ' + b.shippingFee + ' đ', 'Giảm giá: ' + b.discountAmount + ' đ', 'Tổng cộng: ' + b.totalAmount + ' đ'];\nif (b.cancelReason) lines.push('Lý do hủy: ' + b.cancelReason);\nconst result = [];\nif (b.customerEmail && /^[^\\s@,;<>]+@[^\\s@,;<>]+$/.test(b.customerEmail))\n  result.push({json:{to:b.customerEmail,subject,body:lines.join('\\n')}});\nif (b.notifyAdmin) {\n  for (const i of b.lowStockItems || []) lines.push('Kho còn ' + i.remainingStock + ' • ' + i.productName + ' / ' + i.color + ' / ' + i.size);\n  result.push({json:{to:'admin@example.invalid',subject,body:lines.join('\\n')}});\n}\nreturn result;"
+      },
+      "position": [
+        360,
+        300
+      ]
+    },
+    {
+      "id": "send",
+      "name": "Gửi email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "parameters": {
+        "fromEmail": "shop@example.invalid",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "text",
+        "text": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "position": [
+        620,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Nhận sự kiện": {
+      "main": [
+        [
+          {
+            "node": "Soạn thư",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soạn thư": {
+      "main": [
+        [
+          {
+            "node": "Gửi email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

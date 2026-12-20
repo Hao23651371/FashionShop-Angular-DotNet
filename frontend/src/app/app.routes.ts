@@ -120,6 +120,7 @@ export const routes: Routes = [
     path: 'admin',
     component: AdminLayoutComponent,
     canActivate: [roleGuard(['ADMIN', 'STAFF'])],
+    canActivateChild: [roleGuard(['ADMIN', 'STAFF'])],
     children: [
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       {

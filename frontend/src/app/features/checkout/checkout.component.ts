@@ -215,6 +215,10 @@ export class CheckoutComponent implements OnInit {
     }
 
     const payload: PlaceOrderRequest = {
+      expectedItems: p.items.map(({ variantId, quantity, unitPrice }) => ({
+        variantId, quantity, unitPrice,
+      })),
+      expectedTotal: this.totalAmount(),
       recipientName: this.recipientName.trim(),
       recipientPhone: this.recipientPhone.trim(),
       addressId: this.selectedAddressId(),

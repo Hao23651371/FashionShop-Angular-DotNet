@@ -1,5 +1,14 @@
 # FashionShop API
 
+## Import thông báo n8n
+
+1. Import `n8n-workflows/fashionshop-send-otp.json` và `n8n-workflows/fashionshop-new-order.json`. Nếu đã có workflow đang dùng cùng đường dẫn, chỉ bật một bản cho mỗi đường dẫn.
+2. Ở cả hai nút Nhận sự kiện, chọn Header Auth với tên `X-Api-Key`. Đặt biến môi trường `N8n__WebhookKey` của API cùng giá trị rồi khởi động lại API. Dùng khóa riêng cho webhook. Các webhook cũ vẫn hoạt động khi để trống biến này nếu không yêu cầu xác thực.
+3. Chọn SMTP cho mỗi nút Gửi email và thay `shop@example.invalid` bằng địa chỉ đã xác minh. Trong nút Soạn thư của đơn hàng, thay `admin@example.invalid` bằng email quản trị.
+4. Publish rồi cấu hình `N8n__OtpWebhook` và `N8n__OrderWebhook` theo URL production của hai nút. Dùng HTTPS nếu gọi ra ngoài máy. OTP đợi kết quả gửi để API có thể dùng SMTP dự phòng. Đơn hàng trả lời ngay khi nhận sự kiện, nên cần kiểm tra việc nhận thư riêng. Chỉ quản trị viên nhận cảnh báo tồn thấp khi tạo đơn.
+
+## Chạy API
+
 Chạy bằng .NET 10 và PostgreSQL 17 có pgvector. Với database mới, có thể chạy `backend/database/FashionShopDB_Schema.sql` một lần trên database trống để tạo 16 bảng. Tệp này không chứa dữ liệu người dùng hoặc sản phẩm. Bỏ qua bước này nếu đã nhập dữ liệu FashionShop.
 
 Khi chạy FashionShop.Api trong Visual Studio ở môi trường Development, đặt `ConnectionStrings:Shop` trong Manage User Secrets hoặc tạo tệp cục bộ `backend/.local/pgpass.conf` với một dòng `localhost:5432:fashionshop:postgres:<mật khẩu>` (thay toàn bộ phần trong dấu ngoặc nhọn). Git bỏ qua thư mục này và bản xuất dữ liệu gốc. Chạy từ thư mục dự án API để đường dẫn tương đối tới tệp mật khẩu hoạt động.

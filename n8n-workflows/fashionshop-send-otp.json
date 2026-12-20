@@ -1,0 +1,87 @@
+{
+  "name": "FashionShop - Gửi OTP",
+  "nodes": [
+    {
+      "id": "send-otp",
+      "name": "Nhận sự kiện",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-otp",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "position": [
+        100,
+        300
+      ],
+      "webhookId": "fashionshop-send-otp"
+    },
+    {
+      "id": "format",
+      "name": "Soạn thư",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body;\nif (!['REGISTER_OTP','RESET_PASSWORD_OTP'].includes(b.eventType) ||\n    !/^[^\\s@,;<>]+@[^\\s@,;<>]+$/.test(b.toEmail) || !b.htmlContent)\n  throw new Error('Dữ liệu OTP không hợp lệ');\nreturn [{json:{to:b.toEmail,subject:b.eventType === 'REGISTER_OTP' ? 'Xác thực tài khoản Fashion Shop' : 'Đặt lại mật khẩu Fashion Shop', body:b.htmlContent}}];"
+      },
+      "position": [
+        360,
+        300
+      ]
+    },
+    {
+      "id": "send",
+      "name": "Gửi email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "parameters": {
+        "fromEmail": "shop@example.invalid",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "position": [
+        620,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Nhận sự kiện": {
+      "main": [
+        [
+          {
+            "node": "Soạn thư",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soạn thư": {
+      "main": [
+        [
+          {
+            "node": "Gửi email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

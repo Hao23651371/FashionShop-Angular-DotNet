@@ -43,6 +43,11 @@
                     <span class="badge bg-light text-dark border ms-1"
                       >Kho: {{ item.stockQuantity }}</span
                     >
+                    @if (item.quantity > item.stockQuantity) {
+                      <span class="text-danger small">
+                        {{ item.stockQuantity === 0 ? 'Hết hàng' : 'Số lượng vượt tồn kho' }}
+                      </span>
+                    }
                   </div>
                   <div class="cart-price">{{ item.unitPrice | number: '1.0-0' }} ₫</div>
                 </div>
@@ -50,7 +55,7 @@
                   <button
                     class="qty-btn"
                     aria-label="Giảm"
-                    [disabled]="busyId() !== null"
+                    [disabled]="busyId() !== null || item.stockQuantity === 0"
                     (click)="changeQuantity(item, item.quantity - 1)"
                   >
                     −
@@ -117,8 +122,13 @@
               <span>Tổng cộng</span>
               <span id="summaryTotal">{{ (subtotal() + shippingFee()) | number: '1.0-0' }} ₫</span>
             </div>
+            @if (insufficientStock()) {
+              <p class="text-danger small" role="alert">Giảm số lượng hoặc xóa món hết hàng để thanh toán.</p>
+            }
             <a
-              [routerLink]="busyId() === null ? '/checkout' : null"
+              [routerLink]="busyId() === null && !insufficientStock() ? '/checkout' : null"
+              [class.disabled]="busyId() !== null || insufficientStock()"
+              [attr.aria-disabled]="busyId() !== null || insufficientStock()"
               class="btn cart-checkout-btn w-100"
             >
               Tiến hành thanh toán <i class="bi bi-arrow-right"></i>

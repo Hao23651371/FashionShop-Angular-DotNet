@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { ApiErrorResponse, CartItemDto } from '../../core/models/api.models';
@@ -24,6 +24,9 @@ export class CartComponent implements OnInit {
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly items = signal<CartItemDto[]>([]);
+  readonly insufficientStock = computed(() =>
+    this.items().some(item => item.quantity > item.stockQuantity),
+  );
   readonly cartCount = signal(0);
   readonly subtotal = signal(0);
   readonly shippingFee = signal(0);
@@ -66,6 +69,7 @@ export class CartComponent implements OnInit {
       },
       error: (err: HttpErrorResponse) => {
         this.busyId.set(null);
+        if (err.status === 409 || err.status === 404) this.load();
         this.toast.error(
           (err.error as ApiErrorResponse)?.message || 'Không thể cập nhật số lượng.',
         );

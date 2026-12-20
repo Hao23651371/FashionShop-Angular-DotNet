@@ -497,7 +497,6 @@ export class ProductDetailComponent implements OnInit {
       next: (res) => {
         this.addingCart.set(false);
         this.auth.updateCounts({ cartCount: res.cartCount });
-        this.toast.success(res.message || 'Đã thêm sản phẩm vào giỏ hàng.');
       },
       error: (err: HttpErrorResponse) => {
         this.addingCart.set(false);

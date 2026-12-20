@@ -159,7 +159,7 @@
 | `DELETE /api/v1/wishlist` | Xóa toàn bộ danh sách yêu thích | Authenticated | — | `WishlistCountResponse` (`count: 0`) | `200`, `401` | `WishlistController.clearAll`. |
 | `GET /api/v1/cart` | Xem giỏ hàng hiện tại | Authenticated | — | `CartResponse` (`items`, `cartCount`, `subtotal`, `shippingFee`) | `200`, `401` | `CartController.index`, `CartService`. |
 | `POST /api/v1/cart/items` | Thêm biến thể vào giỏ | Authenticated | `AddToCartRequest` (`variantId`, `quantity=1`) | `CartMutationResponse` (`cartCount`, `subtotal`, `message`) | `200`, `400`, `401`, `404` | `CartController.addToCart`, `CartService.addToCart`. Yêu cầu `quantity > 0`, SKU `ACTIVE` và `stockQuantity > 0`. Nếu trùng SKU thì cộng dồn và **tự kẹp tối đa theo `stockQuantity`** (không ném lỗi). |
-| `PUT /api/v1/cart/items/{cartItemId}` | Cập nhật số lượng dòng giỏ | Authenticated | `UpdateCartItemRequest` (`quantity`) | `CartMutationResponse` (`cartCount`, `subtotal`, `itemQuantity`) | `200`, `400`, `401`, `403`, `404` | `CartController.updateQuantity`. Nếu `quantity <= 0` thì xóa dòng; nếu vượt tồn thì tự kẹp theo `stockQuantity`. |
+| `PUT /api/v1/cart/items/{cartItemId}` | Cập nhật số lượng dòng giỏ | Authenticated | `UpdateCartItemRequest` (`quantity`) | `CartMutationResponse` (`cartCount`, `subtotal`, `itemQuantity`) | `200`, `400`, `401`, `403`, `404`, `409` | `CartController.updateQuantity`. Nếu `quantity <= 0` thì xóa dòng; nếu vượt tồn thì tự kẹp theo `stockQuantity`. Nếu tăng/giảm về số dương khi kho đã hết, trả `409` và giữ dòng giỏ. |
 | `DELETE /api/v1/cart/items/{cartItemId}` | Xóa 1 dòng giỏ hàng | Authenticated | Path `cartItemId` | `CartMutationResponse` | `200`, `401`, `403`, `404` | `CartController.removeItem`. |
 | `DELETE /api/v1/cart` | Xóa toàn bộ giỏ hàng | Authenticated | — | `CartMutationResponse` (`cartCount: 0`, `subtotal: 0`) | `200`, `401` | `CartController.clearCart`. |
 
@@ -572,6 +572,9 @@ interface CouponPreviewResponse {
   bankQrUrl: string;
 }
 interface PlaceOrderRequest {
+  // Angular gửi các giá trị đang hiển thị. API tự tính lại và trả 409 nếu không khớp.
+  expectedItems?: { variantId: number; quantity: number; unitPrice: number }[];
+  expectedTotal?: number; // Sau phí giao hàng và giảm giá
   recipientName: string;          // Required, <= 100
   recipientPhone: string;         // Required, regex ^\+?[0-9]{9,14}$
   addressId?: number | null;      // Chọn 1 trong 2: addressId (thuộc hồ sơ) HOẶC newAddress
