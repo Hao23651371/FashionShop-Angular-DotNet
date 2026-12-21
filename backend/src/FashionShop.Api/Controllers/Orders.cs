@@ -124,7 +124,7 @@ public sealed partial class CheckoutController
         Check(o.Status == "PENDING");
         lifecycle.Cancel(o, r?.Reason ?? "Khách hàng tự hủy đơn", null);
         Db.SaveChanges();
-        await lifecycle.Notify(o);
+        await notifier.Notify(o);
         return Detail(o);
     }
 
@@ -150,7 +150,7 @@ public sealed partial class CheckoutController
     {
         var o = Owned(id);
         Check(o.Status == "PENDING" && o.PaymentStatus == "UNPAID" && o.PaymentMethod == "E_WALLET");
-        var remainingSeconds = (int)Math.Ceiling((o.CreatedAt + OrderLifecycle.WalletLifetime - Now).TotalSeconds);
+        var remainingSeconds = (int)Math.Ceiling((o.CreatedAt + OrderRules.WalletLifetime - Now).TotalSeconds);
         if (remainingSeconds <= 0 || success == false)
             lifecycle.Cancel(o, remainingSeconds <= 0 ? "Hết hạn thanh toán ví" : "Thanh toán ví thất bại", null);
         else if (success == true)
@@ -167,7 +167,7 @@ public sealed partial class CheckoutController
                 o.PaymentStatus
             };
         Db.SaveChanges();
-        await lifecycle.Notify(o);
+        await notifier.Notify(o);
         Check(remainingSeconds > 0, "Đã hết hạn thanh toán");
         return Detail(o);
     }
@@ -181,7 +181,7 @@ public sealed partial class CheckoutController
             join a in Db.Accounts on u.AccountId equals a.Id
             where u.Id == o.UserProfileId
             select a.Email).FirstOrDefault();
-        bool allowed = !OrderLifecycle.WaitingForWallet(o);
+        bool allowed = !OrderRules.WaitingForWallet(o);
         bool unpaid = o.PaymentStatus == "UNPAID" && o.Status != "CANCELLED";
         return new
         {
@@ -210,7 +210,7 @@ public sealed partial class CheckoutController
             lifecycle.Cancel(o, r.CancelReason, null);
         else
         {
-            Check(!OrderLifecycle.WaitingForWallet(o), "Đơn ví đang chờ thanh toán", 409);
+            Check(!OrderRules.WaitingForWallet(o), "Đơn ví đang chờ thanh toán", 409);
             Check((o.Status, r.Status)is ("PENDING", "CONFIRMED") or ("CONFIRMED", "SHIPPING") or ("SHIPPING", "COMPLETED"), "Sai thứ tự trạng thái");
             o.Status = r.Status;
             if (o.Status == "COMPLETED")
@@ -221,7 +221,7 @@ public sealed partial class CheckoutController
         }
 
         Db.SaveChanges();
-        await lifecycle.Notify(o);
+        await notifier.Notify(o);
         return AdminOne(id);
     }
 
@@ -235,7 +235,7 @@ public sealed partial class CheckoutController
         Check(o.PaymentMethod == method && o.Status != "CANCELLED");
         Pay(o);
         Db.SaveChanges();
-        await lifecycle.Notify(o);
+        await notifier.Notify(o);
         return AdminOne(id);
     }
 
@@ -244,10 +244,10 @@ public sealed partial class CheckoutController
     {
         var o = Get(Db.Orders.Find(id));
         Check(o.Status == "PENDING");
-        Check(!OrderLifecycle.WaitingForWallet(o), "Đơn ví đang chờ thanh toán", 409);
+        Check(!OrderRules.WaitingForWallet(o), "Đơn ví đang chờ thanh toán", 409);
         o.Status = "CONFIRMED";
         Db.SaveChanges();
-        await lifecycle.Notify(o);
+        await notifier.Notify(o);
         return Done();
     }
 
@@ -257,7 +257,7 @@ public sealed partial class CheckoutController
         var o = Get(Db.Orders.Find(id));
         lifecycle.Cancel(o, input?.Reason ?? "Admin", null);
         Db.SaveChanges();
-        await lifecycle.Notify(o);
+        await notifier.Notify(o);
         return Done();
     }
 
@@ -270,7 +270,7 @@ public sealed partial class CheckoutController
             o.Status = "CONFIRMED";
         Db.SaveChanges();
         foreach (var order in rows)
-            await lifecycle.Notify(order);
+            await notifier.Notify(order);
 
         return new
         {

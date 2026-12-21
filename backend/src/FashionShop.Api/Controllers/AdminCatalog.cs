@@ -108,23 +108,9 @@ public sealed partial class CatalogController
         if (image == null)
             return r;
         Check(image.Length is> 0 and <= 10000000 && image.ContentType is "image/png" or "image/webp" or "image/jpeg");
-        var cfg = HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection("Cloudinary");
-        Check(cfg["Secret"] != null && cfg["Key"] != null && cfg["Cloud"] != null, "Thiếu cấu hình Cloudinary", 503);
-        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
-        var signature = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("timestamp=" + timestamp + cfg["Secret"])));
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(timestamp), "timestamp");
-        form.Add(new StringContent(signature), "signature");
-        form.Add(new StringContent(cfg["Key"]!), "api_key");
-        form.Add(new StreamContent(image.OpenReadStream()), "file", "image");
-        using var client = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
-        using var response = await client.PostAsync("https://api.cloudinary.com/v1_1/" + cfg["Cloud"] + "/image/upload", form);
-        response.EnsureSuccessStatusCode();
-        var data = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return r with
-        {
-            ImageUrl = data.GetProperty("secure_url").GetString()
-        };
+        using var stream = image.OpenReadStream();
+        var url = await HttpContext.RequestServices.GetRequiredService<CloudinaryImageStore>().Upload(stream);
+        return r with { ImageUrl = url };
     }
 
     object SaveProduct(Product p, ProductInput r)

@@ -1,33 +1,14 @@
-// Dùng cùng quy tắc hoàn kho và thông báo cho API và tác vụ hết hạn ví.
-public sealed class OrderLifecycle(Shop db, IConfiguration config, IHttpClientFactory clients, ILogger<OrderLifecycle> log)
+using FashionShop.Domain;
+using FashionShop.Application;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using System.Net.Http.Json;
+
+namespace FashionShop.Infrastructure;
+
+public sealed class N8nOrderNotifier(Shop db, IConfiguration config, IHttpClientFactory clients, ILogger<N8nOrderNotifier> log) : IOrderNotifier
 {
-    public static readonly TimeSpan WalletLifetime = TimeSpan.FromMinutes(10);
-    public static bool WaitingForWallet(Orders o) => o.PaymentMethod == "E_WALLET" && o.PaymentStatus != "PAID";
-
-    public void Stock(ProductVariant v, int delta, long orderId, long? actor = null)
-    {
-        var remaining = (long)v.StockQuantity + delta;
-        if (remaining is < 0 or > int.MaxValue)
-            throw new Fault(409, "Tồn kho không hợp lệ. Vui lòng kiểm tra lại số lượng.");
-        v.StockQuantity = (int)remaining;
-        v.Version++;
-        db.History.Add(new() { VariantId = v.Id, QuantityChange = delta, StockAfter = v.StockQuantity, OrderId = orderId, Type = delta < 0 ? "SALE" : "CANCELLED_ORDER", CreatedAt = DateTime.UtcNow, PerformedById = actor });
-    }
-
-    public void Cancel(Orders o, string? reason, long? actor)
-    {
-        if (o.Status is not ("PENDING" or "CONFIRMED")) throw new Fault(400, "Không thể hủy đơn");
-        o.CancelReason = reason;
-        o.CancelledAt = DateTime.UtcNow;
-        o.Status = "CANCELLED";
-        if (o.PaymentMethod == "E_WALLET" && o.PaymentStatus == "UNPAID")
-            o.PaymentStatus = "FAILED";
-        foreach (var i in db.OrderItems.Where(i => i.OrderId == o.Id).ToList())
-            Stock(db.ProductVariants.Find(i.VariantId) ?? throw new Fault(404, "Không tìm thấy biến thể"), i.Quantity, o.Id, actor);
-        if (o.CouponId is long id && db.Coupons.Find(id)is { UsedCount: > 0 } c)
-            c.UsedCount--;
-    }
-
     public async Task Notify(Orders o, string type = "ORDER_STATUS_UPDATED")
     {
         if ((config["N8n:OrderWebhook"] ?? config["N8n:Webhook"]) is not { Length: > 0 } url)

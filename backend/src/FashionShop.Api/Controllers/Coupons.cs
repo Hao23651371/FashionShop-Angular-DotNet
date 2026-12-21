@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Authorization;
-using ClosedXML.Excel;
 
 public sealed partial class CatalogController
 {
@@ -129,30 +128,10 @@ public sealed partial class CatalogController
         };
     }
 
-    FileContentResult Excel(XLWorkbook book, string name)
-    {
-        using var stream = new MemoryStream();
-        book.SaveAs(stream);
-        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx");
-    }
-
     [Authorize(Roles = Staff), HttpGet("admin/coupons/export")]
     public object ExportCoupons()
     {
-        using var book = new XLWorkbook();
-        var sheet = book.AddWorksheet("Coupon");
-        var rows = Db.Coupons.ToList();
-        var table = sheet.Cell(1, 1).InsertTable(rows.Select(c => new { c.Code, c.Name, c.DiscountType, c.DiscountValue, c.MaxDiscount, c.MinOrderValue, c.Quantity, c.UsedCount, c.PerUserLimit, c.TargetCustomerType, c.ApplicableCategoryId, start = c.StartDate.Local(), end = c.EndDate.Local(), c.Status, computed = State(c), c.Description }));
-        table.ShowTotalsRow = true;
-        table.Field("Code").TotalsRowLabel = "Tổng";
-        foreach (var name in new[]
-        {
-            "Quantity",
-            "UsedCount"
-        }
-
-        )
-            table.Field(name).TotalsRowFunction = XLTotalsRowFunction.Sum;
-        return Excel(book, "Coupons");
+        var bytes = ExcelReport.Coupons(Db.Coupons.ToList(), State);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Coupons.xlsx");
     }
 }

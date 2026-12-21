@@ -1,3 +1,12 @@
+using FashionShop.Domain;
+using FashionShop.Application;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace FashionShop.Infrastructure;
+
 // Quét cả đơn quá hạn trong thời gian API ngừng chạy.
 public sealed class WalletExpiryWorker(IServiceScopeFactory scopes, ILogger<WalletExpiryWorker> log) : BackgroundService
 {
@@ -19,7 +28,7 @@ public sealed class WalletExpiryWorker(IServiceScopeFactory scopes, ILogger<Wall
 
     private async Task ExpireBatch(CancellationToken token)
     {
-        var cutoff = DateTime.UtcNow - OrderLifecycle.WalletLifetime;
+        var cutoff = DateTime.UtcNow - OrderRules.WalletLifetime;
         using var scan = scopes.CreateScope();
         var ids = await scan.ServiceProvider.GetRequiredService<Shop>().Orders
             .Where(o => o.Status == "PENDING" && o.PaymentMethod == "E_WALLET" &&
@@ -41,7 +50,7 @@ public sealed class WalletExpiryWorker(IServiceScopeFactory scopes, ILogger<Wall
                     || order.CreatedAt > cutoff) continue;
                 lifecycle.Cancel(order, "Hết hạn thanh toán ví", null);
                 await db.SaveChangesAsync(token);
-                await lifecycle.Notify(order);
+                await scope.ServiceProvider.GetRequiredService<IOrderNotifier>().Notify(order);
             }
             catch (DbUpdateConcurrencyException)
             {

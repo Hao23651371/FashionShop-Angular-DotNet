@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using System.Text.Json.Serialization;
 
 [Authorize]
-public sealed partial class CheckoutController(Shop db, IConfiguration config, OrderLifecycle lifecycle) : ShopController(db)
+public sealed partial class CheckoutController(Shop db, IConfiguration config, OrderLifecycle lifecycle, IOrderNotifier notifier) : ShopController(db)
 {
     IQueryable<CartItem> CartRows => Db.CartItems.Where(i => i.UserProfileId == Uid);
 
@@ -344,7 +344,7 @@ public sealed partial class CheckoutController(Shop db, IConfiguration config, O
         }
         Db.SaveChanges();
         tx.Commit();
-        await lifecycle.Notify(o, "ORDER_CREATED");
+        await notifier.Notify(o, "ORDER_CREATED");
         return Placed(o);
     }
 

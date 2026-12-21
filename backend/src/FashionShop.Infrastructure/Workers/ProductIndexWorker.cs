@@ -1,27 +1,18 @@
-using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using System.Threading.Channels;
 
+namespace FashionShop.Infrastructure;
+
 // Coalesce edits by id. The worker reads committed catalog data in its own scope.
-public sealed class ProductIndexWorker(IServiceScopeFactory scopes, IHttpClientFactory clients,
-    IConfiguration config, ILogger<ProductIndexWorker> log) : BackgroundService
+public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbeddingClient embedding, ILogger<ProductIndexWorker> log) : BackgroundService
 {
     readonly Channel<(long Id, bool Category)> queue = Channel.CreateUnbounded<(long, bool)>(
         new UnboundedChannelOptions { SingleReader = true });
 
     public void Schedule(long id, bool category = false) => queue.Writer.TryWrite((id, category));
-
-    internal static async Task<string> Embed(IHttpClientFactory factory, IConfiguration config, string input, CancellationToken token)
-    {
-        using var client = factory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(60);
-        using var response = await client.PostAsJsonAsync((config["Ollama:Url"]?.TrimEnd('/') ?? "http://localhost:11434") + "/api/embed", new { model = "bge-m3", input }, token);
-        response.EnsureSuccessStatusCode();
-        var data = await response.Content.ReadFromJsonAsync<JsonElement>(token);
-        var vector = data.GetProperty("embeddings")[0].Deserialize<float[]>();
-        if (vector?.Length != 1024) throw new Fault(503, "Sai kích thước vector");
-        return JsonSerializer.Serialize(vector);
-    }
-
 
     protected override async Task ExecuteAsync(CancellationToken token)
     {
@@ -69,7 +60,7 @@ public sealed class ProductIndexWorker(IServiceScopeFactory scopes, IHttpClientF
                             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM product_embedding WHERE product_id={id}", token);
                             continue;
                         }
-                        var vector = await Embed(clients, config, $"{item.Name} {item.category} {item.Gender} {item.Description}", token);
+                        var vector = await embedding.Embed($"{item.Name} {item.category} {item.Gender} {item.Description}", token);
                         await db.Database.ExecuteSqlInterpolatedAsync(
                             $"INSERT INTO product_embedding(product_id,embedding) VALUES ({id},CAST({vector} AS vector)) ON CONFLICT(product_id) DO UPDATE SET embedding=excluded.embedding", token);
                     }

@@ -747,7 +747,7 @@ export class ChatbotWidgetComponent implements OnDestroy {
 
   private attachProductCards(msgId: number, header: string): void {
     const ids = [...new Set(header.split(',').map(Number))]
-      .filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 4);
+      .filter(id => Number.isSafeInteger(id) && id > 0);
     if (!ids.length) return;
     // Giữ nguyên thứ tự gợi ý ngay cả khi các API chi tiết trả về khác thứ tự.
     forkJoin(ids.map(id => this.http

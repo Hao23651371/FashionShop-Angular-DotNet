@@ -1,3 +1,5 @@
+namespace FashionShop.Infrastructure;
+
 internal static class OtpEmail
 {
     // Nhúng cả hai mẫu vào DLL để chạy được từ Visual Studio và bản publish.

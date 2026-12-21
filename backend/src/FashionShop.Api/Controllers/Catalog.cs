@@ -17,7 +17,6 @@ public sealed partial class CatalogController(Shop db) : ShopController(db)
         ["Xanh denim"] = "#426b93",
         ["Nâu"] = "#794d36"
     };
-    static string Fold(string s) => string.Concat(s.ToLowerInvariant().Replace('đ', 'd').Normalize(NormalizationForm.FormD).Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark));
     [HttpGet("categories")]
     public object Categories() => Db.Categories.Where(c => c.Status == "VISIBLE").OrderBy(c => c.Name).Select(c => new { c.Id, c.Name }).ToList();
     Dictionary<long, string>? categories;

@@ -12,7 +12,6 @@ public sealed partial class CatalogController
         Check(!string.IsNullOrWhiteSpace(expected) && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(Request.Headers["X-Api-Key"].ToString())), "API key không hợp lệ", 401);
     }
 
-    static string Money(decimal n) => n.ToString("N0", CultureInfo.GetCultureInfo("vi-VN")) + " ₫";
     [HttpGet("mcp/low-stock")]
     public object LowStock(int threshold = 5)
     {

@@ -1,5 +1,30 @@
 # FashionShop API
 
+## Phân tầng Backend
+
+- **FashionShop.Api**: HTTP routing, Controller, xác thực/phân quyền, middleware, cấu hình và đăng ký Dependency Injection trong `Program.cs`.
+- **FashionShop.Application**: `OrderLifecycle` xử lý hủy đơn, hoàn tồn kho và lượt dùng voucher; `ChatbotService` điều phối tư vấn sản phẩm. Các interface định nghĩa cách truy cập dữ liệu và tích hợp mà không phụ thuộc trực tiếp vào EF Core.
+- **FashionShop.Domain**: entity và quy tắc nghiệp vụ độc lập với hạ tầng, ví dụ `OrderRules` (thời hạn ví, kiểm tra chờ thanh toán).
+- **FashionShop.Infrastructure**: `Shop` (EF Core), triển khai các interface, pgvector, Ollama/BGE-M3, Gemini, n8n, SMTP, Cloudinary, tạo PDF/Excel, khởi tạo database và các Worker chạy nền.
+
+Quan hệ tham chiếu: Application → Domain; Infrastructure → Application/Domain; API → Application/Infrastructure. Một số Controller hiện có vẫn trực tiếp xử lý nghiệp vụ và dùng `Shop`; chúng chưa được tách hết thành Application Service.
+
+Luồng hủy đơn: Controller → `OrderLifecycle` → `IOrderLifecycleStore` → `OrderLifecycleStore` → EF Core/PostgreSQL. Thông báo n8n được gửi qua `IOrderNotifier` sau khi lưu thành công. Luồng chatbot: Controller → `ChatbotService` → `IChatCatalog`/`IChatAdvice` → các dịch vụ Infrastructure.
+
+### Chatbot (RAG + tư vấn theo quy tắc)
+
+- Application/Chat: `ChatbotContextAnalyzer` phân tích số đo, lịch sử hội thoại, form và hoàn cảnh; `ChatIntentParser` nhận diện giá, voucher, sale, kích cỡ, màu, tồn kho; `ChatbotService` điều phối, xếp hạng, đối chiếu dữ liệu thật và dựng prompt.
+- Infrastructure/AI: `ChatCatalog` truy vấn PostgreSQL/pgvector, `OllamaEmbeddingClient` gọi BGE-M3 (1024 chiều), `AiGenerationClient` nhận SSE từ Gemini hoặc NDJSON từ Ollama, chuyển các câu tư vấn về Application. Backend tự dựng giá, tồn kho và ID sản phẩm, không phụ thuộc vào link do LLM tạo.
+- Infrastructure/Workers: `ChatbotWarmupWorker` làm nóng model trong nền; có thể tắt qua `Chatbot__Warmup=false`. Mặc định ưu tiên Gemini, fallback Ollama nếu cấu hình model; có thể chọn `Chatbot__Provider=ollama` hoặc tắt fallback bằng `Chatbot__FallbackToOllama=false`.
+- API/Controllers/Assistant.cs giữ nguyên route chatbot và trả text/plain từng đoạn với header X-Product-Ids. Angular nhận ID thật và tải thẻ. Tư vấn thông thường tối đa 5 mẫu; lọc giá hiển thị tối đa 7, ghi rõ mẫu xấp xỉ nếu phải bổ sung. Sale theo danh mục có thể hiển thị toàn bộ mẫu đúng danh mục.
+- Dữ liệu voucher luôn lấy từ database; không tự tạo mã khi không còn voucher. Phí giao hàng giữ theo nghiệp vụ checkout hiện tại (30.000 ₫, miễn phí từ 1.000.000 ₫).
+
+Kiểm tra hồi quy bằng dữ liệu giả (không truy cập database và không gọi dịch vụ thật):
+
+```powershell
+dotnet run --project backend/tests/ArchitectureSmoke/ArchitectureSmoke.csproj
+```
+
 ## Import thông báo n8n
 
 1. Import `n8n-workflows/fashionshop-send-otp.json` và `n8n-workflows/fashionshop-new-order.json`. Nếu đã có workflow đang dùng cùng đường dẫn, chỉ bật một bản cho mỗi đường dẫn.
