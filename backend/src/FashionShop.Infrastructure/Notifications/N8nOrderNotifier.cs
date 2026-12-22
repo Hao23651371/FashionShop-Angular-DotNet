@@ -7,18 +7,18 @@ using System.Net.Http.Json;
 
 namespace FashionShop.Infrastructure;
 
-public sealed class N8nOrderNotifier(Shop db, IConfiguration config, IHttpClientFactory clients, ILogger<N8nOrderNotifier> log) : IOrderNotifier
+public sealed class N8nOrderNotifier(Shop db, IConfiguration config, IHttpClientFactory clients, ILogger<N8nOrderNotifier> log) : IOrderNotifier // Class dùng để gửi thông báo về trạng thái đơn hàng đến webhook của N8n
 {
-    public async Task Notify(Orders o, string type = "ORDER_STATUS_UPDATED")
+    public async Task Notify(Orders o, string type = "ORDER_STATUS_UPDATED") // Gửi thông báo về trạng thái đơn hàng đến webhook của N8n
     {
-        if ((config["N8n:OrderWebhook"] ?? config["N8n:Webhook"]) is not { Length: > 0 } url)
+        if ((config["N8n:OrderWebhook"] ?? config["N8n:Webhook"]) is not { Length: > 0 } url) // Nếu không có cấu hình webhook thì không gửi thông báo
             return;
         using var client = clients.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(4);
         try
         {
-            var customerEmail = await (from u in db.UserProfiles
-                join a in db.Accounts on u.AccountId equals a.Id
+            var customerEmail = await (from u in db.UserProfiles // Lấy email của khách hàng từ bảng UserProfiles và Accounts
+                                       join a in db.Accounts on u.AccountId equals a.Id
                 where u.Id == o.UserProfileId select a.Email).FirstOrDefaultAsync();
             var rows = await (from i in db.OrderItems
                 join v in db.ProductVariants on i.VariantId equals v.Id

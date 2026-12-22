@@ -5,14 +5,14 @@ using System.Text.Json;
 
 namespace FashionShop.Infrastructure;
 
-public sealed class ChatCatalog(Shop Db, OllamaEmbeddingClient embedding) : IChatCatalog
+public sealed class ChatCatalog(Shop Db, OllamaEmbeddingClient embedding) : IChatCatalog, IEmbeddingIndex // Lớp này dùng để quản lý dữ liệu hội thoại, lưu trữ trạng thái hội thoại. Các lớp khác sẽ gọi các dịch vụ AI bên ngoài để tạo ra câu trả lời.
 {
     IQueryable<Product> Visible => Db.Products.Where(p => p.Status == "ACTIVE" &&
         Db.Categories.Any(c => c.Id == p.CategoryId && c.Status == "VISIBLE"));
     Dictionary<long, string>? names;
-    public IReadOnlyDictionary<long, string> Names => names ??= Db.Categories.ToDictionary(c => c.Id, c => c.Name);
+    public IReadOnlyDictionary<long, string> Names => names ??= Db.Categories.ToDictionary(c => c.Id, c => c.Name); // Lưu trữ tên danh mục để ghép vào truy vấn tìm kiếm ngữ nghĩa
 
-    public Task<List<Product>> Products(long? productId, string gender, CancellationToken token)
+    public Task<List<Product>> Products(long? productId, string gender, CancellationToken token) // Lấy danh sách sản phẩm theo điều kiện, không bao gồm các sản phẩm đã bị xóa hoặc danh mục đã bị ẩn
     {
         var query = Visible;
         if (productId is long id) query = query.Where(p => p.Id == id);

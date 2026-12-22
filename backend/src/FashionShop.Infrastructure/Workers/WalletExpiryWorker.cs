@@ -8,9 +8,11 @@ using Microsoft.Extensions.Logging;
 namespace FashionShop.Infrastructure;
 
 // Quét cả đơn quá hạn trong thời gian API ngừng chạy.
+// Dịch vụ chạy ngầm kiểm tra và tự động hủy
+// đơn hàng thanh toán ví điện tử quá hạn, đồng thời hoàn kho.
 public sealed class WalletExpiryWorker(IServiceScopeFactory scopes, ILogger<WalletExpiryWorker> log) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken token)
+    protected override async Task ExecuteAsync(CancellationToken token) // là async để không block thread pool, nhưng không cần await vì không quan tâm kết quả
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
         do

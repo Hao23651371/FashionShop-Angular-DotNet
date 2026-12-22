@@ -9,7 +9,7 @@ namespace FashionShop.Infrastructure;
 public sealed class ChatbotWarmupWorker(OllamaEmbeddingClient embedding, IHttpClientFactory clients,
     IConfiguration config, ILogger<ChatbotWarmupWorker> log) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken) // là async để không block thread pool, nhưng không cần await vì không quan tâm kết quả
     {
         if (!config.GetValue("Chatbot:Warmup", true)) return;
         try { await embedding.Embed("áo", stoppingToken); }

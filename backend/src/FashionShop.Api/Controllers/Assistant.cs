@@ -1,35 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
+using static FashionShop.Application.CatalogService;
 
-public sealed partial class CatalogController 
+public sealed partial class CatalogController
 {
     [Authorize(Roles = Staff), HttpPost("admin/embeddings/rebuild")]
-    public Task<object> Rebuild(bool force = true) =>
-        HttpContext.RequestServices.GetRequiredService<ChatCatalog>().Rebuild(force, HttpContext.RequestAborted);
-
-    Task<List<Product>> Semantic(string q, int limit) =>
-        HttpContext.RequestServices.GetRequiredService<IChatCatalog>().Semantic(q, limit, HttpContext.RequestAborted); //Gọi dịch vụ tìm kiếm theo vector.
-
-    Task<string?> Gemini(string prompt, bool chat = false) =>
-        HttpContext.RequestServices.GetRequiredService<AiGenerationClient>().Gemini(prompt, chat, HttpContext.RequestAborted);
+    public Task<object> Rebuild(bool force = true) => service.Rebuild(force);
 
     [HttpGet("chatbot/products/{id}")]
-    public object Summary(long id) //API lấy thông tin thẻ sản phẩm trong Chatbot
-    {
-        var p = Get(Visible.SingleOrDefault(p => p.Id == id));
-        return new
-        {
-            p.Id,
-            p.Name,
-            categoryName = Names[p.CategoryId],
-            p.ImageUrl,
-            onSale = p.Current() < p.Price,
-            discountPercent = p.Percent(),
-            totalStock = Db.ProductVariants.Where(v => v.ProductId == id && v.Status == "ACTIVE").Sum(v => v.StockQuantity),
-            currentPrice = p.Current(),
-            currentPriceFormatted = Money(p.Current()),
-            priceFormatted = Money(p.Price)
-        };
-    }
+    public object Summary(long id) => service.Summary(id);
 
     [HttpPost("chatbot/stream")]
     public async Task Stream(Chat r) // Stream chatbot response

@@ -1,3 +1,4 @@
+using FashionShop.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -7,9 +8,10 @@ using System.Threading.Channels;
 namespace FashionShop.Infrastructure;
 
 // Coalesce edits by id. The worker reads committed catalog data in its own scope.
-public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbeddingClient embedding, ILogger<ProductIndexWorker> log) : BackgroundService
+//là class chạy ngầm (Background Service) để tự động tạo và cập nhật vector embedding của sản phẩm, phục vụ chatbot tìm kiếm ngữ nghĩa.
+public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbeddingClient embedding, ILogger<ProductIndexWorker> log) : BackgroundService, IProductIndexer
 {
-    readonly Channel<(long Id, bool Category)> queue = Channel.CreateUnbounded<(long, bool)>(
+    readonly Channel<(long Id, bool Category)> queue = Channel.CreateUnbounded<(long, bool)>( // dùng Channel để lưu trữ các thay đổi cần cập nhật, tránh mất dữ liệu khi có nhiều thay đổi cùng lúc
         new UnboundedChannelOptions { SingleReader = true });
 
     public void Schedule(long id, bool category = false) => queue.Writer.TryWrite((id, category));

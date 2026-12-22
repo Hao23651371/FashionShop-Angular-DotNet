@@ -4,12 +4,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace FashionShop.Infrastructure;
 
-public sealed class DatabaseInitializer(Shop db, IConfiguration config)
+public sealed class DatabaseInitializer(Shop db, IConfiguration config)  //là class dùng để khởi tạo cơ sở dữ liệu khi Backend khởi động
 {
-    public async Task Initialize()
+    public async Task Initialize() // Khởi tạo cơ sở dữ liệu
     {
         await db.Database.EnsureCreatedAsync();
-        if (config["Bootstrap:Email"] is { Length: > 0 } email && config["Bootstrap:Password"] is { Length: >= 12 } password && !db.Accounts.Any())
+        if (config["Bootstrap:Email"] is { Length: > 0 } email && config["Bootstrap:Password"] is { Length: >= 12 } password && !db.Accounts.Any()) //câu truy vấn ở đây db.
         {
             using var tx = db.Database.BeginTransaction();
             var admin = new Account

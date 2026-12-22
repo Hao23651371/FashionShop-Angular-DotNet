@@ -47,21 +47,53 @@ b.Services.AddRateLimiter(o =>
 if (OperatingSystem.IsWindows())
     PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true;
 b.Services.AddHttpClient();
+b.Services.AddHttpContextAccessor();
+b.Services.AddScoped<IShopRepository, ShopRepository>();
+b.Services.AddScoped(sp =>
+{
+    var context = sp.GetRequiredService<IHttpContextAccessor>().HttpContext!;
+    var page = int.TryParse(context.Request.Query["page"], out var p) ? Math.Max(1, p) : 1;
+    int? pageSize = int.TryParse(context.Request.Query["pageSize"], out var n) ? Math.Clamp(n, 1, 50) : null;
+    return new ShopActor(long.Parse(context.User.FindFirst("sub")?.Value ?? "0"),
+        long.Parse(context.User.FindFirst("profileId")?.Value ?? "0"), context.User.FindFirst("role")?.Value,
+        page, pageSize, context.RequestAborted);
+});
+b.Services.AddScoped(sp =>
+{
+    var config = sp.GetRequiredService<IConfiguration>();
+    return new ShopSettings(dev, config.GetValue<bool>("DemoOtp"), config["Bank:Id"], config["Bank:Name"],
+        config["Bank:Account"], config["Bank:Holder"]);
+});
+b.Services.AddScoped<CatalogService>();
+b.Services.AddScoped<CheckoutService>();
+b.Services.AddScoped<AuthService>();
+b.Services.AddScoped<ProfileService>();
+b.Services.AddScoped<UsersService>();
+b.Services.AddScoped<AccountAccessService>();
+b.Services.AddScoped<IPasswordHasher, PasswordHasher>();
+b.Services.AddScoped<IAccessTokenIssuer, AccessTokenIssuer>();
+b.Services.AddScoped<IAuthCache, AuthCache>();
+b.Services.AddScoped<IReportGenerator, ReportGenerator>();
 b.Services.AddScoped<IOrderLifecycleStore, OrderLifecycleStore>();
 b.Services.AddScoped<IOrderNotifier, N8nOrderNotifier>();
 b.Services.AddScoped<OrderLifecycle>();
 b.Services.AddScoped<OtpDeliveryService>();
+b.Services.AddScoped<IOtpDelivery>(sp => sp.GetRequiredService<OtpDeliveryService>());
 b.Services.AddSingleton<OllamaEmbeddingClient>();
 b.Services.AddScoped<ChatCatalog>();
 b.Services.AddScoped<IChatCatalog>(sp => sp.GetRequiredService<ChatCatalog>());
+b.Services.AddScoped<IEmbeddingIndex>(sp => sp.GetRequiredService<ChatCatalog>());
 b.Services.AddScoped<AiGenerationClient>();
 b.Services.AddScoped<IChatAdvice>(sp => sp.GetRequiredService<AiGenerationClient>());
+b.Services.AddScoped<IReportAdvice>(sp => sp.GetRequiredService<AiGenerationClient>());
 b.Services.AddScoped<ChatbotService>();
 b.Services.AddHostedService<ChatbotWarmupWorker>();
 b.Services.AddScoped<CloudinaryImageStore>();
+b.Services.AddScoped<IImageStore>(sp => sp.GetRequiredService<CloudinaryImageStore>());
 b.Services.AddScoped<DatabaseInitializer>();
 b.Services.AddHostedService<WalletExpiryWorker>();
 b.Services.AddSingleton<ProductIndexWorker>();
+b.Services.AddSingleton<IProductIndexer>(sp => sp.GetRequiredService<ProductIndexWorker>());
 b.Services.AddHostedService(sp => sp.GetRequiredService<ProductIndexWorker>());
 b.Services.AddDbContext<Shop>(o => o.UseNpgsql(b.Configuration.GetConnectionString("Shop") ?? "Host=localhost;Database=fashionshop;Username=postgres;Timeout=2"));
 b.Services.AddAuthentication("Bearer").AddJwtBearer(o =>
@@ -85,11 +117,8 @@ b.Services.AddAuthentication("Bearer").AddJwtBearer(o =>
             var claims = ctx.Principal!;
             var id = long.Parse(claims.FindFirst("sub")!.Value);
             var role = claims.FindFirst("role")!.Value;
-            var db = ctx.HttpContext.RequestServices.GetRequiredService<Shop>();
-            var account = await db.Accounts.FindAsync(id);
-            if (account?.Status == "BANNED")
-                throw new Fault(403, "Tài khoản bị khóa");
-            if (account == null || account.Role != role)
+            var access = ctx.HttpContext.RequestServices.GetRequiredService<AccountAccessService>();
+            if (!await access.Valid(id, role))
                 ctx.Fail("Invalid account");
         }
     };

@@ -38,6 +38,7 @@ var stock = await chat.Answer(new("polo nam size M", null, null), default);
 Assert(stock.ProductIds != null && stock.Provider == null && stock.Text.Contains("5") && ai.Calls == 0, "Stock reply bypasses AI");
 Console.WriteLine("PASS: chatbot greeting, recommendations, stock and provider headers");
 await ChatbotRegression.Run();
+await LayerRegression.Run();
 
 var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
 {

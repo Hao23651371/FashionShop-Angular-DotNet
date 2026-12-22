@@ -7,9 +7,9 @@ using System.Text.Json;
 
 namespace FashionShop.Infrastructure;
 
-public sealed class CloudinaryImageStore(IConfiguration config, IHttpClientFactory clients)
+public sealed class CloudinaryImageStore(IConfiguration config, IHttpClientFactory clients) : IImageStore //à class dùng để tải hình ảnh lên Cloudinary và lấy đường dẫn URL của ảnh
 {
-    public async Task<string?> Upload(Stream image)
+    public async Task<string?> Upload(Stream image) // Upload hình ảnh lên Cloudinary và trả về đường dẫn URL của ảnh
     {
         var cfg = config.GetSection("Cloudinary");
         if (!(cfg["Secret"] != null && cfg["Key"] != null && cfg["Cloud"] != null)) throw new Fault(503, "Thiếu cấu hình Cloudinary");

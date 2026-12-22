@@ -1,3 +1,4 @@
+using FashionShop.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using System.Net;
@@ -7,9 +8,9 @@ using System.Text;
 
 namespace FashionShop.Infrastructure;
 
-public sealed class OtpDeliveryService(IConfiguration config, IHttpClientFactory clients, ILogger<OtpDeliveryService> logger)
+public sealed class OtpDeliveryService(IConfiguration config, IHttpClientFactory clients, ILogger<OtpDeliveryService> logger) : IOtpDelivery // gửi mã xác thực tài khoản hoặc đặt lại mật khẩu qua email
 {
-    public async Task<bool> Send(string email, string code, string? name, bool reset = false)
+    public async Task<bool> Send(string email, string code, string? name, bool reset = false) // reset = true: gửi mã đặt lại mật khẩu, reset = false: gửi mã xác thực tài khoản
     {
         var recipientName = string.IsNullOrWhiteSpace(name) ? "Quý khách" : name.Trim();
         var subject = reset ? "Đặt lại mật khẩu Fashion Shop" : "Xác thực tài khoản Fashion Shop";

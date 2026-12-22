@@ -3,8 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FashionShop.Infrastructure;
 public class Shop(DbContextOptions<Shop> options) : DbContext(options)
+// DbContext quản lý kết nối, ánh xạ Entity và cấu hình cơ sở dữ liệu bằng EF Core.
 {
-    public DbSet<MonthlyTarget> Targets => Set<MonthlyTarget>();
+    public DbSet<MonthlyTarget> Targets => Set<MonthlyTarget>(); // DbSet đại diện cho một tập hợp các thực thể trong cơ sở dữ liệu, cho phép truy vấn và thao tác dữ liệu.
     public DbSet<Account> Accounts => Set<Account>();
     public DbSet<UserProfile> UserProfiles => Set<UserProfile>();
     public DbSet<ShippingAddress> Addresses => Set<ShippingAddress>();
@@ -20,7 +21,7 @@ public class Shop(DbContextOptions<Shop> options) : DbContext(options)
     public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
     public DbSet<RefreshSession> RefreshSessions => Set<RefreshSession>();
 
-    protected override void OnModelCreating(ModelBuilder m)
+    protected override void OnModelCreating(ModelBuilder m) // cấu hình các thực thể và quan hệ giữa chúng trong cơ sở dữ liệu
     {
         m.Entity<MonthlyTarget>().Property(x => x.Id).ValueGeneratedNever();
         m.Entity<ProductVariant>().Property(x => x.Version).IsConcurrencyToken();

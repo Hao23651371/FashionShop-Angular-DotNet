@@ -7,7 +7,7 @@ namespace FashionShop.Infrastructure;
 
 public sealed class OllamaEmbeddingClient(IHttpClientFactory clients, IConfiguration config)
 {
-    public async Task<string> Embed(string input, CancellationToken token)
+    public async Task<string> Embed(string input, CancellationToken token) // Gọi dịch vụ Ollama để tạo embedding vector cho chuỗi input, trả về chuỗi JSON của mảng float[1024]
     {
         using var client = clients.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(60);

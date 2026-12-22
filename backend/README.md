@@ -3,11 +3,24 @@
 ## Phân tầng Backend
 
 - **FashionShop.Api**: HTTP routing, Controller, xác thực/phân quyền, middleware, cấu hình và đăng ký Dependency Injection trong `Program.cs`.
-- **FashionShop.Application**: `OrderLifecycle` xử lý hủy đơn, hoàn tồn kho và lượt dùng voucher; `ChatbotService` điều phối tư vấn sản phẩm. Các interface định nghĩa cách truy cập dữ liệu và tích hợp mà không phụ thuộc trực tiếp vào EF Core.
+- **FashionShop.Application**: các Service trong `Services/` xử lý nghiệp vụ sản phẩm, giỏ hàng, đơn hàng, voucher, tài khoản, kho, thống kê, báo cáo và MCP; `OrderLifecycle` xử lý hủy đơn, hoàn tồn kho và lượt dùng voucher; `ChatbotService` điều phối tư vấn sản phẩm. Các interface trong `Persistence/` và `Services/IShopIntegrations.cs` định nghĩa cách truy cập dữ liệu và tích hợp mà không phụ thuộc trực tiếp vào EF Core hay ASP.NET Core.
 - **FashionShop.Domain**: entity và quy tắc nghiệp vụ độc lập với hạ tầng, ví dụ `OrderRules` (thời hạn ví, kiểm tra chờ thanh toán).
-- **FashionShop.Infrastructure**: `Shop` (EF Core), triển khai các interface, pgvector, Ollama/BGE-M3, Gemini, n8n, SMTP, Cloudinary, tạo PDF/Excel, khởi tạo database và các Worker chạy nền.
+- **FashionShop.Infrastructure**: `Shop` (EF Core), `Persistence/ShopRepository.*.cs` chứa các truy vấn LINQ to Entities, thao tác ghi, SQL và giao dịch database; triển khai các interface, pgvector, Ollama/BGE-M3, Gemini, n8n, SMTP, Cloudinary, tạo PDF/Excel, khởi tạo database và các Worker chạy nền.
 
-Quan hệ tham chiếu: Application → Domain; Infrastructure → Application/Domain; API → Application/Infrastructure. Một số Controller hiện có vẫn trực tiếp xử lý nghiệp vụ và dùng `Shop`; chúng chưa được tách hết thành Application Service.
+Quan hệ tham chiếu: Application → Domain; Infrastructure → Application/Domain; API → Application/Infrastructure (đăng ký DI). Controller không trực tiếp dùng `Shop`, `DbContext` hoặc truy vấn database. Application làm việc qua interface repository; chỉ Infrastructure thực thi truy vấn. LINQ trên List đã tải về vẫn được sử dụng trong Application để tính phí, lọc theo quy tắc tiếng Việt, tính thống kê và tạo dữ liệu phản hồi.
+
+Ví dụ luồng xem danh sách sản phẩm:
+
+```text
+Angular → GET /api/v1/products
+→ Api/Controllers/Catalog.cs: Products()
+→ Application/Services/Catalog/CatalogService.cs: Products(), Filter()
+→ Application/Persistence/IShopRepository.Catalog.cs: VisibleProducts()
+→ Infrastructure/Persistence/ShopRepository.Catalog.cs: VisibleProducts()
+→ EF Core (Shop.cs) → PostgreSQL
+```
+
+`CatalogService` và `CheckoutService`, cũng như `IShopRepository` và `ShopRepository`, dùng partial class/interface để chia mã theo chức năng nhưng vẫn chia sẻ cùng một đối tượng trong request. `Program.cs` đăng ký implementation của interface bằng Dependency Injection; repository và nghiệp vụ dùng cùng một DbContext scoped để giữ các giao dịch, khóa đồng thời và cập nhật tồn kho.
 
 Luồng hủy đơn: Controller → `OrderLifecycle` → `IOrderLifecycleStore` → `OrderLifecycleStore` → EF Core/PostgreSQL. Thông báo n8n được gửi qua `IOrderNotifier` sau khi lưu thành công. Luồng chatbot: Controller → `ChatbotService` → `IChatCatalog`/`IChatAdvice` → các dịch vụ Infrastructure.
 
@@ -19,7 +32,7 @@ Luồng hủy đơn: Controller → `OrderLifecycle` → `IOrderLifecycleStore` 
 - API/Controllers/Assistant.cs giữ nguyên route chatbot và trả text/plain từng đoạn với header X-Product-Ids. Angular nhận ID thật và tải thẻ. Tư vấn thông thường tối đa 5 mẫu; lọc giá hiển thị tối đa 7, ghi rõ mẫu xấp xỉ nếu phải bổ sung. Sale theo danh mục có thể hiển thị toàn bộ mẫu đúng danh mục.
 - Dữ liệu voucher luôn lấy từ database; không tự tạo mã khi không còn voucher. Phí giao hàng giữ theo nghiệp vụ checkout hiện tại (30.000 ₫, miễn phí từ 1.000.000 ₫).
 
-Kiểm tra hồi quy bằng dữ liệu giả (không truy cập database và không gọi dịch vụ thật):
+Kiểm tra ranh giới phân tầng, 106 action API, nghiệp vụ giỏ hàng/voucher/idempotency/token, chatbot và tích hợp bằng dữ liệu giả (không truy cập database và không gọi dịch vụ thật):
 
 ```powershell
 dotnet run --project backend/tests/ArchitectureSmoke/ArchitectureSmoke.csproj

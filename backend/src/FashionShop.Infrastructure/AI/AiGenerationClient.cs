@@ -8,12 +8,12 @@ using System.Text;
 
 namespace FashionShop.Infrastructure;
 
-public sealed class AiGenerationClient(IHttpClientFactory clients, IConfiguration Config, ILogger<AiGenerationClient> log) : IChatAdvice
+public sealed class AiGenerationClient(IHttpClientFactory clients, IConfiguration Config, ILogger<AiGenerationClient> log) : IChatAdvice, IReportAdvice // Lớp này dùng để gọi các dịch vụ AI bên ngoài, không lưu trữ trạng thái hội thoại. Các lớp khác sẽ quản lý trạng thái hội thoại.
 {
     HttpClient Client() => clients.CreateClient();
-    string Ollama => Config["Ollama:Url"]?.TrimEnd('/') ?? "http://localhost:11434";
+    string Ollama => Config["Ollama:Url"]?.TrimEnd('/') ?? "http://localhost:11434"; // địa chỉ mặc định của Ollama nếu không có trong cấu hình
 
-    public async Task<string?> Gemini(string prompt, bool chat, CancellationToken token)
+    public async Task<string?> Gemini(string prompt, bool chat, CancellationToken token) // Gọi dịch vụ Gemini của Google để tạo ra câu trả lời. Nếu chat=true thì dùng khóa riêng của chatbot, không dùng để gửi báo cáo doanh thu.
     {
         // Khóa riêng của chatbot không được dùng để gửi báo cáo doanh thu.
         var key = Config["Gemini:Key"] ?? (chat ? Config["Chatbot:GeminiKey"] : null);
@@ -31,7 +31,7 @@ public sealed class AiGenerationClient(IHttpClientFactory clients, IConfiguratio
         return candidates[0].GetProperty("content").GetProperty("parts")[0].GetProperty("text").GetString();
     }
 
-    public async Task<(string? Text, string? Provider)> Advise(string prompt, CancellationToken token)
+    public async Task<(string? Text, string? Provider)> Advise(string prompt, CancellationToken token) // Gọi dịch vụ AI bên ngoài để tạo ra câu trả lời, trả về cả tên nhà cung cấp để lưu vào trạng thái hội thoại.
     {
         var answer = new StringBuilder();
         string? source = null;
