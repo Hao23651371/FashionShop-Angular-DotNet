@@ -102,7 +102,7 @@ public sealed class ChatbotService(IChatCatalog catalog, IChatAdvice ai)
         var stock = ChatIntentParser.Stock(q) || explicitSize != "";
         var sale = ChatIntentParser.Sale(q);
 
-        if (request.ProductId is long id && price == null)
+        if (request.ProductId is long id && price == null && kind != "do ngu")
         {
             var current = (await Load(id, "", token)).FirstOrDefault(p => p.Id == id);
             if (current != null)
@@ -141,6 +141,9 @@ public sealed class ChatbotService(IChatCatalog catalog, IChatAdvice ai)
             pool = pool.Where(p => MatchesStyling(p.Title, ctx.Styling)).ToList();
         else if (kind != "")
             pool = pool.Where(p => ChatIntentParser.MatchesKind(p.Title, kind)).ToList();
+
+        if (kind == "do ngu" && !pool.Any(p => p.Stock > 0))
+            return Direct("Hiện shop chưa có đồ ngủ còn hàng phù hợp với yêu cầu của bạn. Bạn có muốn xem áo thun và quần short để mặc ở nhà không?");
 
         // Tra cứu sản phẩm cụ thể bằng tên, thay vì trả tất cả sản phẩm cùng loại.
         if (!ctx.BodyMentionedInCurrentTurn && price == null && (stock || ChatIntentParser.ProductPrice(q) || ChatIntentParser.Description(q)) && ctx.Fashion != FashionContext.StylingMatch)
@@ -329,7 +332,7 @@ public sealed class ChatbotService(IChatCatalog catalog, IChatAdvice ai)
             score += p.Available.Any(v => MatchesSize(v.Size, ctx.Size.PrimarySize)) ? 30 :
                 p.Available.Any(v => ctx.Size.RecommendedSizes.Any(s => MatchesSize(v.Size, s))) ? 18 : 0;
         score += FashionScore(p.Search, ctx.Fashion, ctx.Styling, ctx.Shape);
-        var stop = new[] { "toi", "minh", "ban", "shop", "muon", "tim", "can", "nao", "cho", "cua", "nay", "co", "gi", "khong" };
+        var stop = new[] { "toi", "minh", "ban", "shop", "muon", "tim", "can", "nao", "cho", "cua", "nay", "co", "gi", "khong", "goi", "do" };
         foreach (var w in Regex.Split(q, @"[^a-z0-9]+").Distinct().Where(w => w.Length >= 2 && !stop.Contains(w)))
             score += p.Title.Contains(w) ? 12 : p.Search.Contains(w) ? 5 : 0;
         return score + (p.OnSale ? 2 : 0);

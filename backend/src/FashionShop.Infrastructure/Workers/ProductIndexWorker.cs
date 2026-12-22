@@ -9,7 +9,7 @@ namespace FashionShop.Infrastructure;
 
 // Coalesce edits by id. The worker reads committed catalog data in its own scope.
 //là class chạy ngầm (Background Service) để tự động tạo và cập nhật vector embedding của sản phẩm, phục vụ chatbot tìm kiếm ngữ nghĩa.
-public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbeddingClient embedding, ILogger<ProductIndexWorker> log) : BackgroundService, IProductIndexer
+public sealed class ProductIndexWorker(IServiceScopeFactory scopes, GeminiEmbeddingClient embedding, ILogger<ProductIndexWorker> log) : BackgroundService, IProductIndexer
 {
     readonly Channel<(long Id, bool Category)> queue = Channel.CreateUnbounded<(long, bool)>( // dùng Channel để lưu trữ các thay đổi cần cập nhật, tránh mất dữ liệu khi có nhiều thay đổi cùng lúc
         new UnboundedChannelOptions { SingleReader = true });
@@ -18,6 +18,7 @@ public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbedd
 
     protected override async Task ExecuteAsync(CancellationToken token)
     {
+        if (!embedding.Enabled) return;
         // Completing the channel wakes an idle reader normally during host shutdown.
         using var shutdown = token.Register(() => queue.Writer.TryComplete());
         // Bổ sung vector còn thiếu sau khi import SQL, không ghi đè chỉ mục đã có.
@@ -25,10 +26,11 @@ public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbedd
         {
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<Shop>();
+            await ChatCatalog.EnsureModelColumn(db, token);
             var missing = await db.Database.SqlQuery<long>($"""
                 SELECT p.id AS "Value" FROM product p JOIN category c ON c.id=p.category_id
                 LEFT JOIN product_embedding e ON e.product_id=p.id
-                WHERE p.status='ACTIVE' AND c.status='VISIBLE' AND e.product_id IS NULL
+                WHERE p.status='ACTIVE' AND c.status='VISIBLE' AND e.embedding_model IS DISTINCT FROM {GeminiEmbeddingClient.Model}
                 ORDER BY p.id
                 """).ToListAsync(token);
             foreach (var id in missing) Schedule(id);
@@ -62,9 +64,10 @@ public sealed class ProductIndexWorker(IServiceScopeFactory scopes, OllamaEmbedd
                             await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM product_embedding WHERE product_id={id}", token);
                             continue;
                         }
-                        var vector = await embedding.Embed($"{item.Name} {item.category} {item.Gender} {item.Description}", token);
-                        await db.Database.ExecuteSqlInterpolatedAsync(
-                            $"INSERT INTO product_embedding(product_id,embedding) VALUES ({id},CAST({vector} AS vector)) ON CONFLICT(product_id) DO UPDATE SET embedding=excluded.embedding", token);
+                        var vector = await embedding.Product(item.Name, $"{item.category} {item.Gender} {item.Description}", token);
+                        await ChatCatalog.Store(db, id, vector, token);
+                        log.LogInformation("Indexed product {Id} with {Model}", id, GeminiEmbeddingClient.Model);
+                        await Task.Delay(TimeSpan.FromSeconds(2), token);
                     }
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)

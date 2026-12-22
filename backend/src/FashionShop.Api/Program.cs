@@ -81,7 +81,7 @@ b.Services.AddScoped<IOrderNotifier, N8nOrderNotifier>();
 b.Services.AddScoped<OrderLifecycle>();
 b.Services.AddScoped<OtpDeliveryService>();
 b.Services.AddScoped<IOtpDelivery>(sp => sp.GetRequiredService<OtpDeliveryService>());
-b.Services.AddSingleton<OllamaEmbeddingClient>();
+b.Services.AddSingleton<GeminiEmbeddingClient>();
 b.Services.AddScoped<ChatCatalog>();
 b.Services.AddScoped<IChatCatalog>(sp => sp.GetRequiredService<ChatCatalog>());
 b.Services.AddScoped<IEmbeddingIndex>(sp => sp.GetRequiredService<ChatCatalog>());

@@ -6,15 +6,12 @@ using System.Net.Http.Json;
 namespace FashionShop.Infrastructure;
 
 // Làm nóng model như bản Java, chạy nền và không cản API khởi động nếu Ollama tắt.
-public sealed class ChatbotWarmupWorker(OllamaEmbeddingClient embedding, IHttpClientFactory clients,
+public sealed class ChatbotWarmupWorker(IHttpClientFactory clients,
     IConfiguration config, ILogger<ChatbotWarmupWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) // là async để không block thread pool, nhưng không cần await vì không quan tâm kết quả
     {
         if (!config.GetValue("Chatbot:Warmup", true)) return;
-        try { await embedding.Embed("áo", stoppingToken); }
-        catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-        { log.LogInformation("Embedding warm-up skipped: {Reason}", ex.GetType().Name); }
         if (stoppingToken.IsCancellationRequested || config["Ollama:ChatModel"] is not { Length: > 0 } model)
             return;
         if (!string.Equals(config["Chatbot:Provider"], "ollama", StringComparison.OrdinalIgnoreCase) &&

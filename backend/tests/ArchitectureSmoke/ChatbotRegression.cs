@@ -22,6 +22,10 @@ internal static class ChatbotRegression
         var service = new ChatbotService(catalog, ai);
         Task<ChatAnswer> Ask(string text, long? id = null, Turn[]? history = null) => service.Answer(new(text, id, history), default);
 
+        var sleep = await Ask("gợi ý đồ ngủ");
+        Check(sleep.ProductIds == null && sleep.Text.Contains("chưa có đồ ngủ"), "no unrelated products for missing sleepwear");
+        Check(ChatIntentParser.MatchesKind("bo pijama lua", ChatIntentParser.Kind("vay ngu")) &&
+              !ChatIntentParser.MatchesKind("dam du tiec", "do ngu"), "sleepwear synonyms and category isolation");
         var coupon = await Ask("Có mã giảm giá không?");
         Check(coupon.Text.Contains("SUMMER20") && coupon.Text.Contains("20%") && coupon.Text.Contains("500.000") && coupon.ProductIds == null, "voucher details, not sale");
         var sale = await Ask("Đầm nào đang giảm giá?");

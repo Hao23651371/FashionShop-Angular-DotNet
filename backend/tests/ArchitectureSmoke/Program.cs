@@ -43,18 +43,20 @@ await LayerRegression.Run();
 var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
 {
     ["N8n:OtpWebhook"] = "http://test.invalid/otp",
-    ["Ollama:Url"] = "http://test.invalid"
+    ["Chatbot:GeminiKey"] = "test-only"
 }).Build();
 var factory = new FakeHttpFactory();
-var embeddings = new OllamaEmbeddingClient(factory, configuration);
-var vector = await embeddings.Embed("Polo", default);
-Assert(JsonSerializer.Deserialize<float[]>(vector)?.Length == 1024 && factory.Body!.Contains("bge-m3"), "BGE-M3 embeddings");
+var embeddings = new GeminiEmbeddingClient(factory, configuration);
+var vector = await embeddings.Product("Polo", "cotton", default);
+Assert(JsonSerializer.Deserialize<float[]>(vector)?.Length == 1024 && factory.Body!.Contains("title: Polo | text: cotton") && factory.Body.Contains("outputDimensionality") && !factory.Body.Contains("test-only"), "Gemini document embedding");
+await embeddings.Query("shirt", default);
+Assert(factory.Body!.Contains("task: search result | query: shirt"), "Gemini query embedding");
 var otp = new OtpDeliveryService(configuration, factory, NullLogger<OtpDeliveryService>.Instance);
 Assert(await otp.Send("demo@example.com", "123456", "Demo"), "OTP registration");
 Assert(factory.Body!.Contains("REGISTER_OTP") && factory.Body.Contains("123456") && !factory.Body.Contains("{{OTP_CODE}}"), "Registration template");
 Assert(await otp.Send("demo@example.com", "654321", "Demo", true), "OTP reset");
 Assert(factory.Body!.Contains("RESET_PASSWORD_OTP") && factory.Body.Contains("654321"), "Reset template");
-Console.WriteLine("PASS: Ollama embedding request and both embedded OTP templates (mock HTTP)");
+Console.WriteLine("PASS: Gemini embedding request and both embedded OTP templates (mock HTTP)");
 
 sealed class FakeOrders : IOrderLifecycleStore
 {
@@ -102,8 +104,8 @@ sealed class FakeHttpFactory : IHttpClientFactory
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             factory.Body = await request.Content!.ReadAsStringAsync(cancellationToken);
-            var body = request.RequestUri!.AbsolutePath == "/api/embed"
-                ? JsonSerializer.Serialize(new { embeddings = new[] { new float[1024] } })
+            var body = request.RequestUri!.AbsolutePath == "/v1beta/models/gemini-embedding-2:embedContent" && request.Headers.Contains("x-goog-api-key")
+                ? JsonSerializer.Serialize(new { embedding = new { values = Enumerable.Repeat(0.03125f, 1024) } })
                 : "{}";
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
         }

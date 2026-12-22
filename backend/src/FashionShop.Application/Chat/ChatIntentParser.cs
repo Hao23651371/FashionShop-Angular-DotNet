@@ -30,6 +30,7 @@ public static class ChatIntentParser
 
     public static string Kind(string q)
     {
+        if (Sleepwear(q)) return "do ngu";
         if (Has(q, "ao phong", "t-shirt")) return "ao thun";
         if (Has(q, "trench coat", "blazer")) return "ao khoac";
         if (Has(q, "vay dai", "vay da hoi")) return "dam";
@@ -37,9 +38,12 @@ public static class ChatIntentParser
         return Regex.Match(q, @"\b(ao so mi|so mi|ao thun|ao khoac|ao len|polo|cardigan|vest|dam|chan vay|vay|quan jean|quan tay|quan short|jogger|quan|ao|do tap|giay|balo|tui xach)\b").Value;
     }
 
+    static bool Sleepwear(string text) => Regex.IsMatch(text, @"\b((do|bo|vay|dam|ao|quan|trang phuc) (mac )?ngu|pyjama[s]?|pajama[s]?|pijama[s]?|sleepwear|nightwear)\b");
+
     public static bool MatchesKind(string text, string kind) => kind switch
     {
         "" => true,
+        "do ngu" => Sleepwear(text),
         "ao khoac" => Has(text, "ao khoac", "blazer", "trench", "cardigan"),
         "ao thun" => Has(text, "ao thun", "ao phong", "t-shirt"),
         "dam" or "vay" => Has(text, "dam", "vay"),
