@@ -1,0 +1,14 @@
+# Chỉ gửi mã nguồn backend vào Docker build context.
+**
+!src/
+!src/**
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/.env*
+**/.local/
+**/*.pfx
+**/*.key

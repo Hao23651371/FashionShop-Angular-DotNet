@@ -46,6 +46,8 @@ b.Services.AddRateLimiter(o =>
 });
 if (OperatingSystem.IsWindows())
     PdfSharp.Fonts.GlobalFontSettings.UseWindowsFontsUnderWindows = true;
+else if (OperatingSystem.IsLinux())
+    PdfSharp.Fonts.GlobalFontSettings.FontResolver = new LinuxReportFontResolver();
 b.Services.AddHttpClient();
 b.Services.AddHttpContextAccessor();
 b.Services.AddScoped<IShopRepository, ShopRepository>();
