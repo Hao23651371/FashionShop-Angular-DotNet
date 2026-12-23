@@ -1,10 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import dotenv from 'dotenv';
 import {fileURLToPath} from 'node:url';
 dotenv.config({path:fileURLToPath(new URL('.env',import.meta.url)),quiet:true});
-const server = new McpServer({name:'FashionShop Admin AI Copilot',version:'1.0.0'});
 const base = new URL(process.env.FASHIONSHOP_API || 'http://localhost:5000/api/v1/');
 if(base.protocol!=='https:' && !(base.protocol==='http:' && ['localhost','127.0.0.1','[::1]'].includes(base.hostname))) throw Error('Use HTTPS for remote APIs');
 function request(path,write=false){
@@ -27,6 +29,8 @@ function request(path,write=false){
     }catch{return fail('Không nhận được phản hồi hợp lệ từ FashionShop API.');}
   }
 }
+function getServer(){
+const server = new McpServer({name:'FashionShop Admin AI Copilot',version:'1.0.0'});
 server.tool(
   "check_low_stock",
   "Kiểm tra và cảnh báo danh sách các biến thể sản phẩm (size, màu) có tồn kho nhỏ hơn hoặc bằng một ngưỡng nhất định.",
@@ -203,4 +207,55 @@ server.tool(
       .describe("Số lượng dòng lịch sử tối đa trả về (mặc định 20)")
   },
   request("stock-history"));
-await server.connect(new StdioServerTransport());
+return server;
+}
+
+if (!process.argv.includes('--http')) {
+  await getServer().connect(new StdioServerTransport());
+} else {
+  // Remote administration requires a separate high-entropy client token.
+  const token=process.env.MCP_REMOTE_TOKEN;
+  if (!token || !/^[a-f0-9]{64,}$/i.test(token) || !process.env.MCP_READ) {
+    throw Error('Configure MCP_REMOTE_TOKEN and MCP_READ');
+  }
+  const expected=Buffer.from('Bearer '+token);
+  const reply=(res,status,message)=>{
+    res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32000,message}}));
+  };
+  const http=createServer(async(req,res)=>{
+    if(req.method==='GET' && req.url==='/health'){
+      res.writeHead(200,{'Content-Type':'text/plain'});
+      return res.end('OK');
+    }
+    if(req.url!=='/mcp') return reply(res,404,'Not found');
+    if(req.headers.origin) return reply(res,403,'Browser origins are not allowed');
+    const provided=Buffer.from(req.headers.authorization || '');
+    if(provided.length!==expected.length || !timingSafeEqual(provided,expected)){
+      res.setHeader('WWW-Authenticate','Bearer');
+      return reply(res,401,'Unauthorized');
+    }
+    if(req.method!=='POST'){res.setHeader('Allow','POST');return reply(res,405,'Method not allowed');}
+    let server,transport;
+    try{
+      const chunks=[];let size=0;
+      for await(const chunk of req){
+        size+=chunk.length;
+        if(size>128*1024) return reply(res,413,'Request too large');
+        chunks.push(chunk);
+      }
+      let body;
+      try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'));}
+      catch{return reply(res,400,'Invalid JSON');}
+      server=getServer();
+      transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
+      res.once('close',()=>{void transport.close();void server.close();});
+      await server.connect(transport);
+      await transport.handleRequest(req,res,body);
+    }catch{
+      if(!res.headersSent) reply(res,500,'MCP request failed');
+      else res.end();
+    }
+  });
+  http.listen(Number(process.env.PORT||10000),'0.0.0.0',()=>console.log('FashionShop MCP HTTP ready'));
+}
